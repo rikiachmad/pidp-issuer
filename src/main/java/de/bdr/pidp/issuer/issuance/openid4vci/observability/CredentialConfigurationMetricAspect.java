@@ -6,6 +6,7 @@ package de.bdr.pidp.issuer.issuance.openid4vci.observability;
 
 import de.bdr.pidp.issuer.issuance.openid4vci.exception.UnknownCredentialConfigurationException;
 import de.bdr.pidp.issuer.issuance.openid4vci.service.domain.CredentialRequest;
+import org.aspectj.lang.annotation.AfterReturning;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
 import org.jspecify.annotations.NullMarked;
@@ -22,14 +23,10 @@ public class CredentialConfigurationMetricAspect {
         this.credentialConfigurationMetricMonitor = credentialConfigurationMetricMonitor;
     }
 
-    @Before("""
-        (\
-        execution(* de.bdr.pidp.issuer.issuance.openid4vci.service.CredentialService.processCredentialRequest(..)) || \
-        execution(* de.bdr.pidp.issuer.issuance.openid4vci.service.CredentialService.processCredentialRequestWithResponseEnc(..))\
-        ) && \
-        args(request)""")
-    public void logCredentialConfigurationId(CredentialRequest request) {
-        credentialConfigurationMetricMonitor.recordUsage(request.getCredentialConfigurationID());
+    @AfterReturning(pointcut = "execution(de.bdr.pidp.issuer.issuance.openid4vci.service.domain.CredentialRequest.CredentialRequestBody de.bdr.pidp.issuer.issuance.openid4vci.service.CredentialRequestParser.parse(..))",
+        returning = "result")
+    public void logCredentialConfig(CredentialRequest.CredentialRequestBody result) {
+        credentialConfigurationMetricMonitor.recordUsage(result.getCredentialConfigurationID());
     }
 
     @Before("execution(* de.bdr.pidp.issuer.issuance.openid4vci.in.OpenID4VCIExceptionHandler.handleUnknownCredentialConfigurationException(..)) && args(exception)")

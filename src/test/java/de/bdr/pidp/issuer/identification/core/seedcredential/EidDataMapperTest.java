@@ -6,11 +6,7 @@ package de.bdr.pidp.issuer.identification.core.seedcredential;
 
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
-import de.bdr.pidp.issuer.base.identitydata.DateOfBirth;
-import de.bdr.pidp.issuer.base.identitydata.DocumentType;
 import de.bdr.pidp.issuer.base.identitydata.IdentityData;
-import de.bdr.pidp.issuer.base.identitydata.Place;
-import de.bdr.pidp.issuer.base.identitydata.RestrictedId;
 import de.bdr.pidp.issuer.identification.core.exception.InvalidEidData;
 import de.bdr.pidp.issuer.testdata.PidTestData;
 import de.bund.bsi.eid240.PersonalDataType;
@@ -20,7 +16,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.text.ParseException;
-import java.util.Date;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.stream.Stream;
 
@@ -36,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 class EidDataMapperTest {
 
     private static final String AUDIENCE = "http://pidi-audience";
+    private static final Duration SEED_CREDENTIAL_LIFETIME = Duration.ofDays(730);
     private final EidDataMapper mapper = new EidDataMapper(AUDIENCE);
 
 
@@ -68,9 +66,11 @@ class EidDataMapperTest {
     @MethodSource("personalDataTypesToIdentityData")
     void successMapIdentityDataAndClaimSet(PersonalDataType personalDataType, IdentityData identityData) {
 
-        JWTClaimsSet jwtClaimsSet = assertDoesNotThrow(() -> mapper.map(identityData));
+        JWTClaimsSet jwtClaimsSet = assertDoesNotThrow(() -> mapper.map(identityData, SEED_CREDENTIAL_LIFETIME));
 
-        assertThat(jwtClaimsSet.getIssueTime()).isBeforeOrEqualTo(new Date());
+        var now = Instant.now();
+        assertThat(jwtClaimsSet.getIssueTime()).isCloseTo(now, 1000);
+        assertThat(jwtClaimsSet.getExpirationTime()).isCloseTo(now.plus(SEED_CREDENTIAL_LIFETIME), 1000);
         assertThat(jwtClaimsSet.getAudience()).containsExactly(AUDIENCE);
         assert identityData.restrictedId() != null;
         assertThat(jwtClaimsSet.getSubject()).isEqualTo(identityData.restrictedId().id());
@@ -107,29 +107,6 @@ class EidDataMapperTest {
         personalDataType.setDateOfExpiry(null);
 
         assertThatThrownBy(() -> mapper.map(personalDataType))
-            .isInstanceOf(InvalidEidData.class)
-            .hasMessage("The identification data is invalid or incomplete.");
-    }
-
-    @Test
-    void errorWhenDateOfExpiryThrowExceptionAtParsing() {
-        IdentityData invalidIdentityData = new IdentityData(
-            DocumentType.ID.name(),
-            null,
-            "InvalidDate",
-            "ERIKA",
-            "MUSTERMANN",
-            null,
-            null,
-            new DateOfBirth(null, "19640812"),
-            new Place(null, "BERLIN", null),
-            "D",
-            null,
-            null,
-            new RestrictedId("RVJJS0E=")
-        );
-
-        assertThatThrownBy(() -> mapper.map(invalidIdentityData))
             .isInstanceOf(InvalidEidData.class)
             .hasMessage("The identification data is invalid or incomplete.");
     }

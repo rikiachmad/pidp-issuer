@@ -43,13 +43,14 @@ class ProcessLogTest extends RestAssuredWebTest {
 
     @Test
     void processLogCredential(CapturedOutput output) {
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce());
+        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce(), parResponse.challenge());
         var nonceResponse = steps.doNonceRequest();
         CredentialRequestBuilder.validSdJwt(tokenResponse.dpopNonce(), tokenResponse.accessToken())
-            .withProofs(nonceResponse.cNonce(), 1)
+            .withKeyAttestationProofs(nonceResponse.cNonce(), 1)
             .doRequest();
 
         assertThat(StringUtils.countMatches(output, "bop.app.category=process")).isEqualTo(12);
@@ -60,14 +61,15 @@ class ProcessLogTest extends RestAssuredWebTest {
 
     @Test
     void processLogEncCredential(CapturedOutput output) {
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce());
+        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce(), parResponse.challenge());
         var nonceResponse = steps.doNonceRequest();
         var issuerMetadataResponse = steps.doCredentialIssuerMetadataRequest();
         CredentialRequestBuilder.validSdJwt(tokenResponse.dpopNonce(), tokenResponse.accessToken())
-            .withProofs(nonceResponse.cNonce(), 1)
+            .withKeyAttestationProofs(nonceResponse.cNonce(), 1)
             .withRequestEncryption(issuerMetadataResponse.requestEncryptionJWK())
             .doRequest();
 

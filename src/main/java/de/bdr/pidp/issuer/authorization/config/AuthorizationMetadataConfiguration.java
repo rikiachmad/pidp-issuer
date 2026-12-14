@@ -35,9 +35,9 @@ public class AuthorizationMetadataConfiguration {
         am.setTokenEndpointAuthMethods(List.of(new ClientAuthenticationMethod("attest_jwt_client_auth")));
         am.setResponseTypes(List.of(ResponseType.CODE));
         am.setCodeChallengeMethods(List.of(CodeChallengeMethod.S256));
-        am.setDPoPJWSAlgs(List.copyOf(JWSAlgorithm.Family.EC));
-        am.setClientAttestationSigningAlgValuesSupported(List.copyOf(JWSAlgorithm.Family.SIGNATURE));
-        am.setClientAttestationPoPSigningAlgValuesSupported(List.copyOf(JWSAlgorithm.Family.SIGNATURE));
+        am.setDPoPJWSAlgs(List.of(JWSAlgorithm.ES256));
+        am.setClientAttestationSigningAlgValuesSupported(List.of(JWSAlgorithm.ES256));
+        am.setClientAttestationPoPSigningAlgValuesSupported(List.of(JWSAlgorithm.ES256));
 
         return am;
     }

@@ -55,8 +55,8 @@ public class UiController {
 
     @Value("${external-links.legal-notice}")
     private String legalNotice;
-    @Value("${external-links.privacy-terms}")
-    private String privacyTerms;
+    @Value("${external-links.privacy-policy}")
+    private String privacyPolicy;
     @Value("${external-links.pid-signer-certificate}")
     private String pidSignerCertificate;
     @Value("${external-links.status-list-signer-certificate}")
@@ -107,11 +107,10 @@ public class UiController {
         return "license";
     }
 
-    // disabled for PIDP-4359 Remove privacy terms
-    //    @GetMapping("privacy-terms")
-    //    public String privacy() {
-    //        return "privacy";
-    //    }
+    @GetMapping("privacy-policy.html")
+    public String privacy() {
+        return "privacy";
+    }
 
     @GetMapping("credential-configuration-changelog")
     public String credentialConfigurationChangelog(Model model) {
@@ -149,9 +148,9 @@ public class UiController {
         return legalNotice;
     }
 
-    @ModelAttribute("privacyTerms")
-    public String privacyTerms() {
-        return privacyTerms;
+    @ModelAttribute("privacyPolicy")
+    public String privacyPolicy() {
+        return privacyPolicy;
     }
 
     @ModelAttribute("pidSignerCertificate")

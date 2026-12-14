@@ -7,8 +7,10 @@ package de.bdr.pidp.issuer.issuance.core.signer;
 import COSE.AlgorithmID;
 import com.nimbusds.jose.JWSAlgorithm;
 import lombok.Getter;
+import org.jspecify.annotations.NullMarked;
 
 @Getter
+@NullMarked
 public enum Algorithm {
     ES256(JWSAlgorithm.ES256, AlgorithmID.ECDSA_256),
     ES384(JWSAlgorithm.ES384, AlgorithmID.ECDSA_384),
@@ -22,3 +24,4 @@ public enum Algorithm {
         this.coseAlgorithm = coseAlgorithm;
     }
 }
+

@@ -27,7 +27,9 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.stream.Stream;
 
 @NullMarked
 @Service
@@ -67,7 +69,7 @@ public class RefreshTokenIssuer {
     public SignedJWT buildRefreshToken(String clientID, String scope, Base64URL jkt, SeedCredential seedCredential) {
         if (signerProvider != null) {
             var signingContext = signerProvider.signingContext();
-            var claims = buildClaims(clientID, scope, jkt, seedCredential);
+            var claims = buildClaims(clientID, scope, jkt, seedCredential, signingContext.certExpirationTime());
             var header = new JWSHeader.Builder(signingContext.algorithm())
                 .type(JOSEObjectTypes.REFRESH_TOKEN)
                 .keyID(signingContext.keyID())
@@ -82,7 +84,7 @@ public class RefreshTokenIssuer {
             return jws;
         }
 
-        var claims = buildClaims(clientID, scope, jkt, seedCredential);
+        var claims = buildClaims(clientID, scope, jkt, seedCredential, seedCredential.exp());
         var header = new JWSHeader.Builder(JWSAlgorithm.ES384)
             .type(JOSEObjectTypes.REFRESH_TOKEN)
             .keyID(temporarySignerProvider.currentKeyID().value())
@@ -98,11 +100,12 @@ public class RefreshTokenIssuer {
         return jwt;
     }
 
-    private JWTClaimsSet buildClaims(String clientID, String scope, Base64URL jkt, SeedCredential seedCredential) {
+    private JWTClaimsSet buildClaims(String clientID, String scope, Base64URL jkt, SeedCredential seedCredential, Instant certExpirationTime) {
         var cnf = new JWKThumbprintConfirmation(jkt).toJWTClaim();
         var now = Instant.now();
-        var max = now.plus(refreshTokenLifetime);
-        var exp = max.isBefore(seedCredential.exp()) ? max : seedCredential.exp();
+        var exp = Stream.of(now.plus(refreshTokenLifetime), seedCredential.exp(), certExpirationTime)
+            .min(Comparator.naturalOrder())
+            .orElseThrow(); // should never occur, stream is not empty
 
         return new JWTClaimsSet.Builder()
             .issuer(issuer.getValue())

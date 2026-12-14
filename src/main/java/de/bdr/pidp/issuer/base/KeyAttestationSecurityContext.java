@@ -6,7 +6,7 @@ package de.bdr.pidp.issuer.base;
 
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.openid.connect.sdk.Nonce;
-import de.bdr.pidp.issuer.base.jwt.X509SecurityContext;
+import de.bdr.pidp.issuer.base.jwt.ClientIdAndX509SecurityContext;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NullMarked;
@@ -21,9 +21,10 @@ import java.util.function.Predicate;
 @NullMarked
 @Getter
 @RequiredArgsConstructor
-public class KeyAttestationSecurityContext implements X509SecurityContext {
+public class KeyAttestationSecurityContext implements ClientIdAndX509SecurityContext {
 
     private final Set<X509Certificate> trustAnchorCertificates;
+    private final String clientId;
     @Nullable
     private final Predicate<@Nullable Nonce> nonceCheck;
 

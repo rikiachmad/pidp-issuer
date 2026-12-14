@@ -6,8 +6,8 @@ package de.bdr.pidp.issuer.issuance.out.rs;
 
 import de.bdr.pidp.issuer.base.PidServerException;
 import de.bdr.pidp.issuer.base.PidpServiceUnavailableException;
-import de.bdr.pidp.issuer.base.RevocationServiceConfiguration;
 import de.bdr.pidp.issuer.base.jwt.StatusListRef;
+import de.bdr.pidp.issuer.config.RevocationServiceConfiguration;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;

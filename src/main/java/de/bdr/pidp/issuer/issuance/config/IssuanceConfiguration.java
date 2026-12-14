@@ -8,8 +8,10 @@ import de.bdr.pidp.issuer.base.BaseUrlConfiguration;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialConfigurationID;
 import lombok.Getter;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.Resource;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Duration;
@@ -38,9 +40,14 @@ public class IssuanceConfiguration extends BaseUrlConfiguration {
     private Duration cNonceLifetime;
     private Duration proofValidity;
 
+    @Nullable
+    private Resource registrationCertPath;
+
     private List<CredentialConfigurationID> supportedConfigurationIds;
 
     private String creqEncKaAlias;
+
+    private boolean credentialResponseEncRequired;
 
     private KMS kms;
 

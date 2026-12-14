@@ -8,10 +8,12 @@ import de.bdr.pidp.issuer.issuance.config.model.CredentialConfigurationID;
 import de.bdr.pidp.issuer.issuance.core.service.CredentialCreator;
 import de.bdr.pidp.issuer.issuance.core.service.MdocCredentialCreatorV1;
 import de.bdr.pidp.issuer.issuance.core.service.MdocCredentialCreatorV2;
-import de.bdr.pidp.issuer.issuance.core.service.MdocCredentialCreatorV3Beta;
+import de.bdr.pidp.issuer.issuance.core.service.MdocCredentialCreatorV3;
+import de.bdr.pidp.issuer.issuance.core.service.MdocCredentialCreatorV4;
 import de.bdr.pidp.issuer.issuance.core.service.SdJwtCredentialCreatorV1;
 import de.bdr.pidp.issuer.issuance.core.service.SdJwtCredentialCreatorV2;
-import de.bdr.pidp.issuer.issuance.core.service.SdJwtCredentialCreatorV3Beta;
+import de.bdr.pidp.issuer.issuance.core.service.SdJwtCredentialCreatorV3;
+import de.bdr.pidp.issuer.issuance.core.service.SdJwtCredentialCreatorV4;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,39 +35,49 @@ class PidDataBuilderConfigTest {
     @Autowired
     private SdJwtCredentialCreatorV2 sdJwtV2;
     @Autowired
-    private SdJwtCredentialCreatorV3Beta sdJwtV3b;
+    private SdJwtCredentialCreatorV3 sdJwtV3;
+    @Autowired
+    private SdJwtCredentialCreatorV4 sdJwtV4;
     @Autowired
     private MdocCredentialCreatorV1 mdocV1;
     @Autowired
     private MdocCredentialCreatorV2 mdocV2;
     @Autowired
-    private MdocCredentialCreatorV3Beta mdocV3b;
+    private MdocCredentialCreatorV3 mdocV3;
+    @Autowired
+    private MdocCredentialCreatorV4 mdocV4;
 
     @Test
     void shouldInitializeAllBeansAndMapThemCorrectlyInContext() {
         // Verify individual beans are initialized
         assertThat(sdJwtV1).isNotNull();
         assertThat(sdJwtV2).isNotNull();
-        assertThat(sdJwtV3b).isNotNull();
+        assertThat(sdJwtV3).isNotNull();
+        assertThat(sdJwtV4).isNotNull();
         assertThat(mdocV1).isNotNull();
         assertThat(mdocV2).isNotNull();
-        assertThat(mdocV3b).isNotNull();
+        assertThat(mdocV3).isNotNull();
+        assertThat(mdocV4).isNotNull();
 
         // Verify the Map bean contains exactly the same instances as the individual beans
         assertThat(credentialCreators)
-            .hasSize(6)
+            .hasSize(8)
             .containsEntry(CredentialConfigurationID.SD_JWT_V1, sdJwtV1)
             .containsEntry(CredentialConfigurationID.SD_JWT_V2, sdJwtV2)
-            .containsEntry(CredentialConfigurationID.SD_JWT_V3_BETA, sdJwtV3b)
+            .containsEntry(CredentialConfigurationID.SD_JWT_V3, sdJwtV3)
+            .containsEntry(CredentialConfigurationID.SD_JWT_V4, sdJwtV4)
             .containsEntry(CredentialConfigurationID.MSO_MDOC_V1, mdocV1)
             .containsEntry(CredentialConfigurationID.MSO_MDOC_V2, mdocV2)
-            .containsEntry(CredentialConfigurationID.MSO_MDOC_V3_BETA, mdocV3b);
+            .containsEntry(CredentialConfigurationID.MSO_MDOC_V3, mdocV3)
+            .containsEntry(CredentialConfigurationID.MSO_MDOC_V4, mdocV4);
 
         assertThat(credentialCreators.get(CredentialConfigurationID.SD_JWT_V1)).isInstanceOf(SdJwtCredentialCreatorV1.class);
         assertThat(credentialCreators.get(CredentialConfigurationID.SD_JWT_V2)).isInstanceOf(SdJwtCredentialCreatorV2.class);
-        assertThat(credentialCreators.get(CredentialConfigurationID.SD_JWT_V3_BETA)).isInstanceOf(SdJwtCredentialCreatorV3Beta.class);
+        assertThat(credentialCreators.get(CredentialConfigurationID.SD_JWT_V3)).isInstanceOf(SdJwtCredentialCreatorV3.class);
+        assertThat(credentialCreators.get(CredentialConfigurationID.SD_JWT_V4)).isInstanceOf(SdJwtCredentialCreatorV4.class);
         assertThat(credentialCreators.get(CredentialConfigurationID.MSO_MDOC_V1)).isInstanceOf(MdocCredentialCreatorV1.class);
         assertThat(credentialCreators.get(CredentialConfigurationID.MSO_MDOC_V2)).isInstanceOf(MdocCredentialCreatorV2.class);
-        assertThat(credentialCreators.get(CredentialConfigurationID.MSO_MDOC_V3_BETA)).isInstanceOf(MdocCredentialCreatorV3Beta.class);
+        assertThat(credentialCreators.get(CredentialConfigurationID.MSO_MDOC_V3)).isInstanceOf(MdocCredentialCreatorV3.class);
+        assertThat(credentialCreators.get(CredentialConfigurationID.MSO_MDOC_V4)).isInstanceOf(MdocCredentialCreatorV4.class);
     }
 }

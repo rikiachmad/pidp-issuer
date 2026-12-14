@@ -18,19 +18,23 @@ import java.security.cert.X509Certificate;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DPoPKeyAttestationVerifierTest {
+    private final String clientNoCrlCheck = UUID.randomUUID().toString();
+    private final Set<String> noCrlCheck = Set.of(clientNoCrlCheck);
 
     private final Set<X509Certificate> rootCerts = TestUtils.KEY_ATTESTATION_TRUST_ANCHOR;
     private final DPoPKeyAttestationVerifier verifier = new DPoPKeyAttestationVerifier(
-            Set.of(JWSAlgorithm.ES256),
-            List.of("iso_18045_high"),
-            List.of("iso_18045_high"),
-            ConfigTestData.AUTH_CONFIG.allowSelfSignedAttestationCert(),
-            ConfigTestData.AUTH_CONFIG.getProofTimeTolerance()
+        Set.of(JWSAlgorithm.ES256),
+        List.of("iso_18045_high"),
+        List.of("iso_18045_high"),
+        ConfigTestData.AUTH_CONFIG.allowSelfSignedAttestationCert(),
+        ConfigTestData.AUTH_CONFIG.getProofTimeTolerance(),
+        noCrlCheck
     );
 
     @ParameterizedTest
@@ -38,7 +42,7 @@ class DPoPKeyAttestationVerifierTest {
     @NullAndEmptySource
     void successWithAnyDpopNonce(String nonce) {
         var attestation = TestUtils.getValidKeyAttestationJwtForDPoP(nonce);
-        var attestedKeys = verifier.verify(attestation, rootCerts);
+        var attestedKeys = verifier.verify(attestation, rootCerts, clientNoCrlCheck);
 
         assertThat(attestedKeys).containsAll(TestUtils.ATTESTED_KEYS_DPOP);
     }
@@ -48,7 +52,7 @@ class DPoPKeyAttestationVerifierTest {
         var claims = TestUtils.getKeyAttestationClaimsBuilderWithDefaults("nonce").build();
         var attestation = TestUtils.getKeyAttestationJwt(claims, JOSEObjectType.JWT);
 
-        assertThatThrownBy(() -> verifier.verify(attestation, rootCerts))
+        assertThatThrownBy(() -> verifier.verify(attestation, rootCerts, clientNoCrlCheck))
                 .isInstanceOf(DPoPValidationException.class)
                 .hasMessage("Key attestation JWT invalid: JOSE header typ (type) JWT not allowed");
     }
@@ -57,7 +61,7 @@ class DPoPKeyAttestationVerifierTest {
     void dpopAttestationWithoutAttestedKeys() {
         var attestation = TestUtils.getKeyAttestationJwtForDPoP("nonce", Collections.emptyList());
 
-        assertThatThrownBy(() -> verifier.verify(attestation, rootCerts))
+        assertThatThrownBy(() -> verifier.verify(attestation, rootCerts, clientNoCrlCheck))
                 .isInstanceOf(DPoPValidationException.class);
     }
 
@@ -66,7 +70,7 @@ class DPoPKeyAttestationVerifierTest {
         var claims = TestUtils.getKeyAttestationClaimsBuilderWithDefaults("nonce").build();
         var attestation = TestUtils.buildJWT(claims, TestUtils.KEY_ATTESTATION_TYPE, TestUtils.generateEcKey());
 
-        assertThatThrownBy(() -> verifier.verify(attestation, rootCerts))
+        assertThatThrownBy(() -> verifier.verify(attestation, rootCerts, clientNoCrlCheck))
             .isInstanceOf(DPoPValidationException.class)
             .hasMessage("Key attestation JWT invalid: Missing JOSE X.509 certificate chain (x5c) header");
     }

@@ -19,14 +19,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
-public class X5CJWSKeySelector<C extends X509SecurityContext> implements JWSKeySelector<C> {
+public class X5CJWSKeySelector<C extends ClientIdAndX509SecurityContext> implements JWSKeySelector<C> {
 
     private final Set<JWSAlgorithm> jwsAlgorithmsSupported;
     private final X509Validator x509Validator;
 
-    public X5CJWSKeySelector(Set<JWSAlgorithm> jwsAlgorithmsSupported, boolean allowSelfSigned) {
+    public X5CJWSKeySelector(Set<JWSAlgorithm> jwsAlgorithmsSupported, boolean allowSelfSigned, Set<String> crlCheckDisabledClients) {
         this.jwsAlgorithmsSupported = jwsAlgorithmsSupported;
-        x509Validator = new X509Validator(allowSelfSigned);
+        x509Validator = new X509Validator(allowSelfSigned, crlCheckDisabledClients);
     }
 
     @Override
@@ -50,7 +50,7 @@ public class X5CJWSKeySelector<C extends X509SecurityContext> implements JWSKeyS
         var signatureKey = chain.getFirst().getPublicKey();
 
         try {
-            x509Validator.validate(context.getTrustAnchorCertificates(), chain);
+            x509Validator.validate(context.getTrustAnchorCertificates(), chain, context.getClientId());
         } catch (CertificateException | CertPathValidatorException e) {
             throw new KeySourceException("Invalid JOSE X.509 certificate chain (x5c) header: " + e.getMessage(), e);
         }

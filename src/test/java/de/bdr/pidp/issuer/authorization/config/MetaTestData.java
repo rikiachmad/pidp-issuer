@@ -26,6 +26,7 @@ public class MetaTestData {
         asm.setAuthorizationEndpointURI(URI.create(issuerUrl + "/authorize"));
         asm.setTokenEndpointURI(URI.create(issuerUrl + "/token"));
         asm.setPushedAuthorizationRequestEndpointURI(URI.create(issuerUrl + "/par"));
+        asm.setChallengeEndpointURI(URI.create(issuerUrl + "/challenge"));
         asm.requiresPushedAuthorizationRequests(true);
         asm.setTokenEndpointAuthMethods(List.of(new ClientAuthenticationMethod("attest_jwt_client_auth")));
         asm.setResponseTypes(List.of(ResponseType.CODE));

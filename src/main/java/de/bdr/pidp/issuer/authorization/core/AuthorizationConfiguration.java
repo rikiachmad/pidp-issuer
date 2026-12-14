@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Duration;
+import java.util.Set;
 
 @Getter
 @Setter
@@ -54,6 +55,8 @@ public class AuthorizationConfiguration extends BaseUrlConfiguration {
 
     private Duration proofValidity;
 
+    private Duration minClientStatusLifetime;
+
     private Duration sessionExpirationTime;
 
     private String[] keyStorageTypes;
@@ -62,9 +65,13 @@ public class AuthorizationConfiguration extends BaseUrlConfiguration {
 
     private String atSigAlias;
 
+    private Duration atSigKeyRefreshInterval;
+
     private String rtSigAlias;
 
-    private String rtSigAliasHsm;
+    private Set<String> ppIntRefreshTokenAuthPattern;
+
+    private String ppIntRefreshTokenAuthCur;
 
     private String rtPath;
 

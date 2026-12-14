@@ -9,17 +9,22 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.proc.BadJWTException;
 import com.nimbusds.oauth2.sdk.ParseException;
 import com.nimbusds.openid.connect.sdk.validators.BadJWTExceptions;
+import de.bdr.pidp.issuer.base.jwt.ClientStatusRef;
 import de.bdr.pidp.issuer.base.jwt.JWTClaimsVerifier;
-import de.bdr.pidp.issuer.base.jwt.StatusListRef;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Date;
 
 @NullMarked
 class ClientAttestationClaimsVerifier extends JWTClaimsVerifier<ClientAttestationSecurityContext> {
 
-    ClientAttestationClaimsVerifier(int maxClockSkew) {
+    private final Duration minClientStatusLifetime;
+
+    ClientAttestationClaimsVerifier(int maxClockSkew, Duration minClientStatusLifetime) {
+        this.minClientStatusLifetime = minClientStatusLifetime;
         setMaxClockSkew(maxClockSkew);
     }
 
@@ -33,9 +38,9 @@ class ClientAttestationClaimsVerifier extends JWTClaimsVerifier<ClientAttestatio
 
         context.setKey(jwk);
 
-        final StatusListRef statusRef = verifyStatusListRef(claimsSet);
+        final ClientStatusRef statusRef = verifyStatusListRef(claimsSet);
 
-        context.setStatusListRef(statusRef);
+        context.setClientStatusRef(statusRef);
     }
 
     private void verifyTimeClaims(JWTClaimsSet claimsSet) throws BadJWTException {
@@ -79,13 +84,17 @@ class ClientAttestationClaimsVerifier extends JWTClaimsVerifier<ClientAttestatio
     /**
      * presence of the status list reference is optional for now
      */
-    private @Nullable StatusListRef verifyStatusListRef(JWTClaimsSet claimsSet) throws BadJWTException {
-        final StatusListRef ref;
+    private @Nullable ClientStatusRef verifyStatusListRef(JWTClaimsSet claimsSet) throws BadJWTException {
+        final ClientStatusRef ref;
 
         try {
-            ref = StatusListRef.parse(claimsSet);
+            ref = ClientStatusRef.parse(claimsSet);
         } catch (java.text.ParseException e) {
-            throw new BadJWTException("Invalid status list reference: could not be parsed", e);
+            throw new BadJWTException("Invalid client status reference: could not be parsed", e);
+        }
+
+        if (ref != null && Instant.now().until(ref.exp()).compareTo(minClientStatusLifetime) < 0) {
+            throw new BadJWTException("Invalid client status reference: exp is less than " + minClientStatusLifetime.toDays() + " days in the future");
         }
 
         return ref;

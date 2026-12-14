@@ -41,20 +41,19 @@ public class CredentialController {
         CredentialRequest credentialRequest = httpAdapter.getCredentialRequest(HttpMethod.POST, false, allHeaders, body);
 
         var response = credentialService.processCredentialRequest(credentialRequest);
-
-        return IssuanceResponseFactory.createCredentialResponse(response);
+        return IssuanceResponseFactory.createCredentialResponse(response.serializedCredentials());
     }
 
+    @SuppressWarnings("java:S1452") // Generic wildcard types should not be used in return types
     @PostMapping(path = "credential", consumes = "application/jwt")
     public ResponseEntity<?> issueCredentialEnc(@RequestHeader MultiValueMap<String, String> allHeaders, @Nullable @RequestBody String body) {
         CredentialRequest credentialRequest = httpAdapter.getCredentialRequest(HttpMethod.POST, true, allHeaders, body);
 
-        if (credentialRequest.getCredentialEncryption() != null) {
-            var response = credentialService.processCredentialRequestWithResponseEnc(credentialRequest);
-            return IssuanceResponseFactory.createEncryptedCredentialResponse(response);
-        }
-
         var response = credentialService.processCredentialRequest(credentialRequest);
-        return IssuanceResponseFactory.createCredentialResponse(response);
+        if (response.encryptionParams().isPresent()) {
+            return IssuanceResponseFactory.createEncryptedCredentialResponse(response.serializedCredentials(), response.encryptionParams().get());
+        } else {
+            return IssuanceResponseFactory.createCredentialResponse(response.serializedCredentials());
+        }
     }
 }

@@ -8,17 +8,19 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 @Getter
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public enum Requests {
-    PUSHED_AUTHORIZATION_REQUEST(Paths.PAR),
-    AUTHORIZATION_REQUEST(Paths.AUTHORIZE),
-    FINISH_AUTHORIZATION_REQUEST(Paths.FINISH_AUTHORIZATION),
-    TOKEN_REQUEST(Paths.TOKEN),
-    CREDENTIAL_REQUEST(Paths.CREDENTIAL);
+    CREDENTIAL_REQUEST(Paths.CREDENTIAL, null),
+    TOKEN_REQUEST(Paths.TOKEN, CREDENTIAL_REQUEST),
+    FINISH_AUTHORIZATION_REQUEST(Paths.FINISH_AUTHORIZATION, TOKEN_REQUEST),
+    AUTHORIZATION_REQUEST(Paths.AUTHORIZE, FINISH_AUTHORIZATION_REQUEST),
+    PUSHED_AUTHORIZATION_REQUEST(Paths.PAR, AUTHORIZATION_REQUEST);
 
     private final String path;
+    private final @Nullable Requests next;
 
     @NoArgsConstructor(access = AccessLevel.PRIVATE)
     public static class Paths {

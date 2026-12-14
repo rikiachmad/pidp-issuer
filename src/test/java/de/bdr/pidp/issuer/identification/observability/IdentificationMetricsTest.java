@@ -47,7 +47,8 @@ class IdentificationMetricsTest extends RestAssuredWebTest {
         int initialCount = (int) meterRegistry.counter("identification.started").count();
 
         // when
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         steps.doAuthorize(parResponse.requestUri());
 
         // then
@@ -72,7 +73,8 @@ class IdentificationMetricsTest extends RestAssuredWebTest {
         int initialCount = (int) meterRegistry.counter("identification.completed").count();
 
         // when
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         steps.doFinishAuthorization(authResponse.issuerState());
 
@@ -99,7 +101,8 @@ class IdentificationMetricsTest extends RestAssuredWebTest {
 
         // when
         configureEIDMockBehaviour(EidAuthMockBehaviour.OUTDATED_DOCUMENT);
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         FinishAuthorizationRequestBuilder.valid(authResponse.issuerState())
             .doRequest().then()

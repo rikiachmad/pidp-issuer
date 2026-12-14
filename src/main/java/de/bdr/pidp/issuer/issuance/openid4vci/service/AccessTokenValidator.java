@@ -13,13 +13,11 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import com.nimbusds.jwt.proc.JWTProcessor;
-import com.nimbusds.oauth2.sdk.Scope;
 import com.nimbusds.oauth2.sdk.id.Issuer;
 import de.bdr.pidp.issuer.base.jwk.LazyJWKSource;
 import de.bdr.pidp.issuer.base.jwt.InsufficientScopeException;
 import de.bdr.pidp.issuer.base.jwt.JOSEObjectTypes;
 import de.bdr.pidp.issuer.issuance.config.IssuanceConfiguration;
-import de.bdr.pidp.issuer.issuance.config.model.CredentialConfigurationID;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialIssuerMetadata;
 import de.bdr.pidp.issuer.issuance.openid4vci.exception.InvalidAccessTokenException;
 import de.bdr.pidp.issuer.issuance.openid4vci.out.authorization.AuthorizationDiscoveryAdapter;
@@ -34,7 +32,6 @@ import java.util.Set;
 public class AccessTokenValidator {
 
     private final AuthorizationDiscoveryAdapter discovery;
-    private final CredentialIssuerMetadata metadata;
 
     private final JWTProcessor<AccessTokenSecurityContext> processor;
 
@@ -42,15 +39,13 @@ public class AccessTokenValidator {
 
     public AccessTokenValidator(CredentialIssuerMetadata metadata, IssuanceConfiguration configuration, AuthorizationDiscoveryAdapter discovery) {
         this.discovery = discovery;
-        this.metadata = metadata;
         signingAlgValuesSupported = Set.copyOf(discovery.getDPoPSigningAlgorithms());
         processor = buildJwtProcessor(metadata.credentialIssuer(), configuration.getProofTimeTolerance());
     }
 
-    public JWTClaimsSet validate(SignedJWT accessToken, CredentialConfigurationID configID) {
+    public JWTClaimsSet validate(SignedJWT accessToken) {
         var authIssuer = discovery.getIssuer();
-        var scope = metadata.credentialConfigurationsSupported().get(configID).scope();
-        var context = new AccessTokenSecurityContext(authIssuer, new Scope(scope));
+        var context = new AccessTokenSecurityContext(authIssuer);
         try {
             return processor.process(accessToken, context);
         } catch (InsufficientScopeException e) {
@@ -69,7 +64,7 @@ public class AccessTokenValidator {
         var typeVerifier = new DefaultJOSEObjectTypeVerifier<AccessTokenSecurityContext>(JOSEObjectTypes.ACCESS_TOKEN);
         jwtProcessor.setJWSTypeVerifier(typeVerifier);
 
-        var keySource = new LazyJWKSource<AccessTokenSecurityContext>(_ -> discovery.getJWKSet());
+        var keySource = new LazyJWKSource<AccessTokenSecurityContext>(_ -> discovery.getAccessTokenPublicKeys());
         var keySelector = new JWSVerificationKeySelector<>(signingAlgValuesSupported, keySource);
         jwtProcessor.setJWSKeySelector(keySelector);
 

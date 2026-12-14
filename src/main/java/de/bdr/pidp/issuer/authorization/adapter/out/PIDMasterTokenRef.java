@@ -9,8 +9,8 @@ import org.jspecify.annotations.Nullable;
 import java.net.URI;
 import java.time.Instant;
 
-record PIDMasterTokenRef(String tokenID, Instant expiration, String pseudonym, @Nullable PMTStatusListRef statusListRef) {
+record PIDMasterTokenRef(String tokenID, Instant expiration, String pseudonym, String clientID, @Nullable PMTStatusListRef statusListRef) {
 }
 
-record PMTStatusListRef(URI uri, int index) {
+record PMTStatusListRef(URI uri, int index, Instant expiration) {
 }

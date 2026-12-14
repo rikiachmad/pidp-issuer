@@ -14,46 +14,55 @@ import de.bdr.pidp.issuer.authorization.core.AuthorizationConfiguration;
 import de.bdr.pidp.issuer.authorization.port.out.RefreshTokenSignerPortOut;
 import de.bdr.pidp.issuer.base.KeyNotFoundException;
 import de.bdr.pidp.issuer.base.PidServerException;
-import de.bdr.pidp.issuer.base.crypto.KeyID;
 import de.bdr.pidp.issuer.base.crypto.VersionedKeyID;
+import de.bdr.pidp.issuer.base.crypto.hsm.AbstractHSMSignerAdapter;
 import de.bdr.pidp.issuer.base.crypto.hsm.HSMKeyAttributes;
 import de.bdr.pidp.issuer.base.crypto.hsm.HSMSigningService;
 import de.bdr.pidp.issuer.base.jwk.JWKUtils;
 import de.bdr.pidp.issuer.base.jwk.LazyJWKSource;
 import de.bdr.pidp.issuer.base.jwt.HashingRemoteSigner;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.security.cert.X509Certificate;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
+@Slf4j
 @Component
 @ConditionalOnProperty(name = "hsm.enabled", havingValue = "true")
-public class HSMRefreshTokenSignerAdapter implements RefreshTokenSignerPortOut {
+public class HSMRefreshTokenSignerAdapter extends AbstractHSMSignerAdapter implements RefreshTokenSignerPortOut {
 
-    private final KeyID keyID;
     private final HSMSigningService hsmSigningService;
-    private final Map<VersionedKeyID, X509Certificate> certificates = new ConcurrentHashMap<>();
+    private final HSMKeyAttributes currentSigningKey;
 
     public HSMRefreshTokenSignerAdapter(AuthorizationConfiguration configuration, HSMSigningService hsmSigningAuthorization) {
-        keyID = new KeyID(configuration.getRtSigAliasHsm());
         this.hsmSigningService = hsmSigningAuthorization;
+        VersionedKeyID currentKeyID;
+        try {
+            currentKeyID = VersionedKeyID.parse(configuration.getPpIntRefreshTokenAuthCur());
+        } catch (IllegalArgumentException e) {
+            log.error("Could not parse current key alias: {}", configuration.getPpIntRefreshTokenAuthCur(), e);
+            throw e;
+        }
+        currentSigningKey = configureKeys(hsmSigningService::getX509Certificate, hsmSigningService.getAllKeyAttributes(), configuration.getPpIntRefreshTokenAuthPattern(), currentKeyID);
     }
 
     @Override
     public SigningContext signingContext() {
-        var attr = hsmSigningService.getLatestVersionKeyAttributes(keyID);
-
+        X509Certificate cert = getCertificate(currentSigningKey.keyID());
+        if (cert == null) {
+            throw new PidServerException("Signing certificate is missing for key " + currentSigningKey.keyID());
+        }
         return new SigningContext(
-            signer(attr),
-            attr.algorithm(),
-            attr.keyID().toString()
+            signer(currentSigningKey),
+            currentSigningKey.algorithm(),
+            currentSigningKey.keyID().toString(),
+            cert.getNotAfter().toInstant()
         );
     }
 
@@ -77,9 +86,10 @@ public class HSMRefreshTokenSignerAdapter implements RefreshTokenSignerPortOut {
     }
 
     private @Nullable JWK createJwkFromKid(String kid) {
+        VersionedKeyID vKid;
         X509Certificate cert;
         try {
-            var vKid = VersionedKeyID.parse(kid);
+            vKid = VersionedKeyID.parse(kid);
             cert = findCertificate(vKid);
         } catch (KeyNotFoundException | IllegalArgumentException _) {
             return null;
@@ -88,11 +98,7 @@ public class HSMRefreshTokenSignerAdapter implements RefreshTokenSignerPortOut {
             JWK key = JWK.parse(cert);
             return JWKUtils.extendWithKeyID(key, kid);
         } catch (JOSEException e) {
-            throw new PidServerException("certificate could not be parsed", e);
+            throw new PidServerException("certificate for key " + vKid + " could not be parsed", e);
         }
-    }
-
-    private X509Certificate findCertificate(VersionedKeyID versionedKeyID) {
-        return certificates.computeIfAbsent(versionedKeyID, hsmSigningService::getX509Certificate);
     }
 }

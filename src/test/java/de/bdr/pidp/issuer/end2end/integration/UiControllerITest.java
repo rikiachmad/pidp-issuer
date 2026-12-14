@@ -58,17 +58,12 @@ class UiControllerITest extends RestAssuredWebTest {
     void test004() {
         given()
                 .when()
-                .get("/privacy-terms")
+                .get("/privacy-policy.html")
                 .then()
                 .assertThat()
-
-                // disabled for PIDP-4359 Remove privacy terms
-                .statusCode(is(404))
-                /*
                 .header(HttpHeaders.CACHE_CONTROL, nullValue())
                 .header(HttpHeaders.PRAGMA, nullValue())
                 .statusCode(is(200))
-                */
         ;
     }
 

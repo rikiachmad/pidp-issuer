@@ -37,8 +37,10 @@ import de.bdr.pidp.issuer.base.jwk.LazyJWKSource;
 import de.bdr.pidp.issuer.identification.config.IdentificationConfiguration;
 import de.bdr.pidp.issuer.identification.port.out.EncryptionKeyPortOut;
 import de.bdr.pidp.issuer.identification.port.out.SeedCredentialSignerPortOut;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.KeyGenerator;
@@ -46,11 +48,12 @@ import javax.crypto.SecretKey;
 import java.security.KeyStore;
 import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Date;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 @NullMarked
+@Slf4j
 @Component
 public class SeedCredentialKeyOperator {
 
@@ -66,7 +69,7 @@ public class SeedCredentialKeyOperator {
     private final EncryptionKeyPortOut encKeyProvider;
     @Nullable
     private final SeedCredentialSignerPortOut signatureProvider;
-    private final Map<Integer, SecretKey> keyEncryptionKeys = new HashMap<>();
+    private final AtomicReference<KeyEncryptionKey> keyEncryptionKey;
 
     @Nullable
     private final KeyStore keystore;
@@ -85,6 +88,9 @@ public class SeedCredentialKeyOperator {
         this.keystore = (signatureProvider == null)
             ? helper.readKeyStore(seedPath, seedPassword)
             : null;
+        var kid = getLatestEncKeyID();
+        var kek = encKeyProvider.fetchEncryptionKey(kid);
+        keyEncryptionKey = new AtomicReference<>(new KeyEncryptionKey(kid, kek));
     }
 
     public SignedJWT signSeedCredential(JWTClaimsSet seedClaims) {
@@ -96,7 +102,16 @@ public class SeedCredentialKeyOperator {
                 .keyID(context.keyID())
                 .x509CertSHA256Thumbprint(X509CertUtils.computeSHA256Thumbprint(context.cert()))
                 .build();
-            var jws = new SignedJWT(header, seedClaims);
+
+            Date certExpDate = context.cert().getNotAfter();
+            final JWTClaimsSet claimsSet;
+            if (certExpDate.before(seedClaims.getExpirationTime())) {
+                JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder(seedClaims);
+                claimsSet = builder.expirationTime(certExpDate).build();
+            } else {
+                claimsSet = seedClaims;
+            }
+            var jws = new SignedJWT(header, claimsSet);
             var signer = context.signer();
             try {
                 jws.sign(signer);
@@ -126,16 +141,16 @@ public class SeedCredentialKeyOperator {
     }
 
     public JWEObject encrypt(SignedJWT seedCredentialJWT) {
-        var kid = getLatestKeyID();
+        var kek = keyEncryptionKey.get();
         JWEHeader header = new JWEHeader.Builder(JWEAlgorithm.A256KW, EncryptionMethod.A256GCM)
             .contentType("JWT") // required to indicate nested JWT
             .type(JWT_TYPE)
-            .keyID(kid.toString())
+            .keyID(kek.versionedKeyID().toString())
             .build();
         JWEObject jwe = new JWEObject(header, new Payload(seedCredentialJWT));
 
         try {
-            var encrypter = getEncrypter(kid);
+            var encrypter = getEncrypter(kek.secretKey());
             jwe.encrypt(encrypter);
             return jwe;
         } catch (JOSEException | NoSuchAlgorithmException e) {
@@ -150,6 +165,16 @@ public class SeedCredentialKeyOperator {
             throw new SeedException("Seed Credential is invalid: " + e.getMessage(), e);
         } catch (JOSEException | KeyNotFoundException e) {
             throw new SeedException("Seed Credential is invalid", e);
+        }
+    }
+
+    @Scheduled(cron = "${pidi.identification.seed-enc-key-refresh-cron}")
+    void refreshKeyEncryptionKey() {
+        var kid = getLatestEncKeyID();
+        if (!kid.equals(keyEncryptionKey.get().versionedKeyID())) {
+            log.info("Refreshing key encryption key to {}", kid);
+            var kek = encKeyProvider.fetchEncryptionKey(kid);
+            keyEncryptionKey.set(new KeyEncryptionKey(kid, kek));
         }
     }
 
@@ -189,19 +214,12 @@ public class SeedCredentialKeyOperator {
         return encKeyProvider.fetchEncryptionKeySet(kid);
     }
 
-    private VersionedKeyID getLatestKeyID() {
+    private VersionedKeyID getLatestEncKeyID() {
         var latest = encKeyProvider.getLatestVersion(seedEncAlias);
         return new VersionedKeyID(seedEncAlias, latest);
     }
 
-    private AESEncrypter getEncrypter(VersionedKeyID kid) throws JOSEException, NoSuchAlgorithmException {
-        SecretKey kek;
-        if (keyEncryptionKeys.containsKey(kid.version())) {
-            kek = keyEncryptionKeys.get(kid.version());
-        } else {
-            kek = encKeyProvider.fetchEncryptionKey(kid);
-            keyEncryptionKeys.put(kid.version(), kek);
-        }
+    private AESEncrypter getEncrypter(SecretKey kek) throws JOSEException, NoSuchAlgorithmException {
         return new AESEncrypter(kek, getKeyFromKeyGenerator(CIPHER, KEY_SIZE));
     }
 
@@ -217,4 +235,6 @@ public class SeedCredentialKeyOperator {
         }
         return this.keystore;
     }
+
+    private record KeyEncryptionKey(VersionedKeyID versionedKeyID, SecretKey secretKey) {}
 }

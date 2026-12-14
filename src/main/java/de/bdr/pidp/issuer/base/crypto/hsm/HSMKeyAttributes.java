@@ -7,4 +7,8 @@ package de.bdr.pidp.issuer.base.crypto.hsm;
 import com.nimbusds.jose.JWSAlgorithm;
 import de.bdr.pidp.issuer.base.crypto.VersionedKeyID;
 
-public record HSMKeyAttributes(VersionedKeyID keyID, JWSAlgorithm algorithm) {}
+public record HSMKeyAttributes(VersionedKeyID keyID, JWSAlgorithm algorithm) {
+    public String getKeyName() {
+        return keyID.keyID().value();
+    }
+}

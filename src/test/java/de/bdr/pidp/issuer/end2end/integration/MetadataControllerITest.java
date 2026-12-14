@@ -4,7 +4,6 @@
  */
 package de.bdr.pidp.issuer.end2end.integration;
 
-import com.nimbusds.jose.Algorithm;
 import com.nimbusds.jose.EncryptionMethod;
 import com.nimbusds.jose.JWEAlgorithm;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -30,8 +29,8 @@ class MetadataControllerITest extends RestAssuredWebTest {
     @Test
     @DisplayName("Verify the positive call to authorization metadata endpoint")
     void test001() {
-        String[] dpopSigningAlgs = JWSAlgorithm.Family.EC.stream().map(Algorithm::toString).toArray(String[]::new);
-        String[] clientAttestationSigningAlgs = JWSAlgorithm.Family.SIGNATURE.stream().map(Algorithm::toString).toArray(String[]::new);
+        String[] dpopSigningAlgs = { JWSAlgorithm.ES256.getName() };
+        String[] clientAttestationSigningAlgs = { JWSAlgorithm.ES256.getName() };
         String[] clientAttestationPoPSigningAlgs = clientAttestationSigningAlgs.clone();
 
         given()
@@ -63,9 +62,11 @@ class MetadataControllerITest extends RestAssuredWebTest {
     @DisplayName("Verify the positive call to credential metadata endpoint as json")
     void test003() {
         int nrClaimsInV2Config = 24;
-        int nrClaimsInV3BetaConfig = 23;
+        int nrClaimsInV3Config = 23;
+        int nrClaimsInV4Config = 23;
         int nrParentClaimsInV2Config = 2; // for "address" and "age_equal_or_over", only in pid-sd-jwt_2, not in pid-mso-mdoc_2
-        int nrParentClaimsInV3BetaConfig = 2; // for "address" and "age_equal_or_over", only in pid-sd-jwt_3-beta, not in pid-mso-mdoc_3-beta
+        int nrParentClaimsInV3Config = 2; // for "address" and "age_equal_or_over", only in pid-sd-jwt_3, not in pid-mso-mdoc_3
+        int nrParentClaimsInV4Config = 2; // for "address" and "age_equal_or_over", only in pid-sd-jwt_4, not in pid-mso-mdoc_4
 
         given()
             .accept(MediaType.APPLICATION_JSON)
@@ -79,26 +80,32 @@ class MetadataControllerITest extends RestAssuredWebTest {
             .header(HttpHeaders.PRAGMA, nullValue())
             .body("credential_endpoint", matchesPattern(BASE_URL_REGEX + "/credential"))
             .body("nonce_endpoint", matchesPattern(BASE_URL_REGEX + "/nonce"))
-            .body("batch_credential_issuance.batch_size", is(42))
+            .body("batch_credential_issuance.batch_size", is(10))
             .body("credential_request_encryption.jwks.keys.size()", is(1))
             .body("credential_request_encryption.enc_values_supported", contains(EncryptionMethod.A256GCM.getName()))
             .body("credential_request_encryption.encryption_required", is(false))
             .body("credential_response_encryption.alg_values_supported", contains(JWEAlgorithm.ECDH_ES.getName()))
             .body("credential_response_encryption.enc_values_supported", contains(EncryptionMethod.A256GCM.getName()))
             .body("credential_response_encryption.encryption_required", is(false))
-            .body("credential_configurations_supported.size()", is(6))
+            .body("issuer_info[0].format", is("registration_cert"))
+            .body("issuer_info[0].data", matchesPattern("ey[\\w-]+\\.[\\w-]+\\.[\\w-]+"))
+            .body("credential_configurations_supported.size()", is(8))
             .body("credential_configurations_supported.pid-sd-jwt.format", is("dc+sd-jwt"))
             .body("credential_configurations_supported.pid-sd-jwt.vct", is("urn:eudi:pid:de:1"))
             .body("credential_configurations_supported.pid-sd-jwt_2.format", is("dc+sd-jwt"))
             .body("credential_configurations_supported.pid-sd-jwt_2.vct", is("urn:eudi:pid:de:1"))
-            .body("credential_configurations_supported.pid-sd-jwt_3-beta.format", is("dc+sd-jwt"))
-            .body("credential_configurations_supported.pid-sd-jwt_3-beta.vct", is("urn:eudi:pid:de:1"))
+            .body("credential_configurations_supported.pid-sd-jwt_3.format", is("dc+sd-jwt"))
+            .body("credential_configurations_supported.pid-sd-jwt_3.vct", is("urn:eudi:pid:de:1"))
+            .body("credential_configurations_supported.pid-sd-jwt_4.format", is("dc+sd-jwt"))
+            .body("credential_configurations_supported.pid-sd-jwt_4.vct", is("urn:eudi:pid:de:1"))
             .body("credential_configurations_supported.pid-mso-mdoc.format", is("mso_mdoc"))
             .body("credential_configurations_supported.pid-mso-mdoc.doctype", is("eu.europa.ec.eudi.pid.1"))
             .body("credential_configurations_supported.pid-mso-mdoc_2.format", is("mso_mdoc"))
             .body("credential_configurations_supported.pid-mso-mdoc_2.doctype", is("eu.europa.ec.eudi.pid.1"))
-            .body("credential_configurations_supported.pid-mso-mdoc_3-beta.format", is("mso_mdoc"))
-            .body("credential_configurations_supported.pid-mso-mdoc_3-beta.doctype", is("eu.europa.ec.eudi.pid.1"))
+            .body("credential_configurations_supported.pid-mso-mdoc_3.format", is("mso_mdoc"))
+            .body("credential_configurations_supported.pid-mso-mdoc_3.doctype", is("eu.europa.ec.eudi.pid.1"))
+            .body("credential_configurations_supported.pid-mso-mdoc_4.format", is("mso_mdoc"))
+            .body("credential_configurations_supported.pid-mso-mdoc_4.doctype", is("eu.europa.ec.eudi.pid.1"))
             .body("credential_configurations_supported.pid-sd-jwt.proof_types_supported.attestation.key_attestations_required.key_storage.size()", is(1))
             .body("credential_configurations_supported.pid-sd-jwt.proof_types_supported.attestation.key_attestations_required.key_storage[0]", is("iso_18045_high"))
             .body("credential_configurations_supported.pid-sd-jwt.proof_types_supported.attestation.key_attestations_required.user_authentication.size()", is(1))
@@ -109,17 +116,24 @@ class MetadataControllerITest extends RestAssuredWebTest {
             .body("credential_configurations_supported.pid-sd-jwt_2.proof_types_supported.attestation.key_attestations_required.user_authentication.size()", is(1))
             .body("credential_configurations_supported.pid-sd-jwt_2.proof_types_supported.attestation.key_attestations_required.user_authentication[0]", is("iso_18045_high")).body("credential_configurations_supported.pid-sd-jwt.credential_metadata.display.size()", is(2))
             .body("credential_configurations_supported.pid-sd-jwt_2.credential_metadata.claims.size()", is(nrClaimsInV2Config + nrParentClaimsInV2Config))
-            .body("credential_configurations_supported.pid-sd-jwt_3-beta.proof_types_supported.attestation.key_attestations_required.key_storage.size()", is(1))
-            .body("credential_configurations_supported.pid-sd-jwt_3-beta.proof_types_supported.attestation.key_attestations_required.key_storage[0]", is("iso_18045_high"))
-            .body("credential_configurations_supported.pid-sd-jwt_3-beta.proof_types_supported.attestation.key_attestations_required.user_authentication.size()", is(1))
-            .body("credential_configurations_supported.pid-sd-jwt_3-beta.proof_types_supported.attestation.key_attestations_required.user_authentication[0]", is("iso_18045_high")).body("credential_configurations_supported.pid-sd-jwt.credential_metadata.display.size()", is(2))
-            .body("credential_configurations_supported.pid-sd-jwt_3-beta.credential_metadata.claims.size()", is(nrClaimsInV3BetaConfig + nrParentClaimsInV3BetaConfig))
+            .body("credential_configurations_supported.pid-sd-jwt_3.proof_types_supported.attestation.key_attestations_required.key_storage.size()", is(1))
+            .body("credential_configurations_supported.pid-sd-jwt_3.proof_types_supported.attestation.key_attestations_required.key_storage[0]", is("iso_18045_high"))
+            .body("credential_configurations_supported.pid-sd-jwt_3.proof_types_supported.attestation.key_attestations_required.user_authentication.size()", is(1))
+            .body("credential_configurations_supported.pid-sd-jwt_3.proof_types_supported.attestation.key_attestations_required.user_authentication[0]", is("iso_18045_high")).body("credential_configurations_supported.pid-sd-jwt.credential_metadata.display.size()", is(2))
+            .body("credential_configurations_supported.pid-sd-jwt_3.credential_metadata.claims.size()", is(nrClaimsInV3Config + nrParentClaimsInV3Config))
+            .body("credential_configurations_supported.pid-sd-jwt_4.proof_types_supported.attestation.key_attestations_required.key_storage.size()", is(1))
+            .body("credential_configurations_supported.pid-sd-jwt_4.proof_types_supported.attestation.key_attestations_required.key_storage[0]", is("iso_18045_high"))
+            .body("credential_configurations_supported.pid-sd-jwt_4.proof_types_supported.attestation.key_attestations_required.user_authentication.size()", is(1))
+            .body("credential_configurations_supported.pid-sd-jwt_4.proof_types_supported.attestation.key_attestations_required.user_authentication[0]", is("iso_18045_high")).body("credential_configurations_supported.pid-sd-jwt.credential_metadata.display.size()", is(2))
+            .body("credential_configurations_supported.pid-sd-jwt_4.credential_metadata.claims.size()", is(nrClaimsInV4Config + nrParentClaimsInV4Config))
             .body("credential_configurations_supported.pid-mso-mdoc.credential_metadata.display.size()", is(2))
             .body("credential_configurations_supported.pid-mso-mdoc.credential_metadata.claims.size()", is(25))
             .body("credential_configurations_supported.pid-mso-mdoc_2.credential_metadata.display.size()", is(2))
             .body("credential_configurations_supported.pid-mso-mdoc_2.credential_metadata.claims.size()", is(nrClaimsInV2Config))
-            .body("credential_configurations_supported.pid-mso-mdoc_3-beta.credential_metadata.display.size()", is(2))
-            .body("credential_configurations_supported.pid-mso-mdoc_3-beta.credential_metadata.claims.size()", is(nrClaimsInV3BetaConfig))
+            .body("credential_configurations_supported.pid-mso-mdoc_3.credential_metadata.display.size()", is(2))
+            .body("credential_configurations_supported.pid-mso-mdoc_3.credential_metadata.claims.size()", is(nrClaimsInV3Config))
+            .body("credential_configurations_supported.pid-mso-mdoc_4.credential_metadata.display.size()", is(2))
+            .body("credential_configurations_supported.pid-mso-mdoc_4.credential_metadata.claims.size()", is(nrClaimsInV4Config))
         ;
     }
 

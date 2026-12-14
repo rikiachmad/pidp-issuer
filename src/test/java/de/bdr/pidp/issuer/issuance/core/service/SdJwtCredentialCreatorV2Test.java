@@ -13,6 +13,7 @@ import de.bdr.pidp.issuer.base.PidServerException;
 import de.bdr.pidp.issuer.issuance.config.IssuanceTestMetadata;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialConfiguration;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialConfigurationID;
+import de.bdr.pidp.issuer.issuance.core.PidBindingKeyAndStatusReference;
 import de.bdr.pidp.issuer.issuance.core.StatusReference;
 import de.bdr.pidp.issuer.issuance.core.signer.PKCS12CredentialSigner;
 import de.bdr.pidp.issuer.testdata.TestUtils;
@@ -43,6 +44,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static de.bdr.pidp.issuer.issuance.ConfigTestData.ISSUANCE_CONFIG;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -102,6 +104,20 @@ class SdJwtCredentialCreatorV2Test extends SdJwtCredentialCreatorTestBase {
         assertThat(payloadNode.get("_sd_alg").asString()).isEqualTo("sha-256");
         assertThat(payloadNode.get("status").get("status_list").get("uri").asString()).isEqualTo(statusRef.uri());
         assertThat(payloadNode.get("status").get("status_list").get("idx").asInt()).isEqualTo(statusRef.index());
+    }
+
+    @DisplayName("Verify SD-JWT bulk signature")
+    @Test
+    void test010() {
+        // Given
+        var bkStatRef = IntStream.range(0, 5).mapToObj(_ -> new PidBindingKeyAndStatusReference(TestUtils.generateEcKey(), getStatusReference())).toList();
+        var data = new PIDIdentityDataBuilder().build();
+
+        // When
+        var sdJwts = subject.create(data, bkStatRef, validity);
+
+        // Then
+        assertThat(sdJwts).hasSize(5).allSatisfy(sdJwt -> verifySignature(sdJwt, ecdsaVerifier));
     }
 
     @DisplayName("Verify SD-JWT contains the correct nbf and exp")

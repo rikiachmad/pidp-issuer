@@ -13,7 +13,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.Date;
 import java.util.Map;
@@ -24,9 +26,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ClientAttestationClaimsVerifierTest {
 
+    private static final long VALID_CLIENT_STATUS_EXP = Instant.now().plus(15, ChronoUnit.DAYS).getEpochSecond();
     private final int maxClockSkew = 30;
     private final String clientId = ClientIds.validClientIdForSelfSigned().toString();
-    private final ClientAttestationClaimsVerifier verifier = new ClientAttestationClaimsVerifier(maxClockSkew);
+    private final ClientAttestationClaimsVerifier verifier = new ClientAttestationClaimsVerifier(maxClockSkew, Duration.ofDays(14));
 
     private ClientAttestationSecurityContext context;
 
@@ -46,7 +49,7 @@ class ClientAttestationClaimsVerifierTest {
         verifier.verify(claims, context);
 
         assertThat(context.getKey()).isEqualTo(TestUtils.DEVICE_PUBLIC_KEY);
-        assertThat(context.getStatusListRef()).isEqualTo(TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF);
+        assertThat(context.getClientStatusRef()).isEqualTo(TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF);
     }
 
     @Test
@@ -249,81 +252,146 @@ class ClientAttestationClaimsVerifierTest {
     }
 
     @Test
-    void missingStatus() throws BadJWTException {
+    void missingClientStatus() throws BadJWTException {
         var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
-            .claim("status", null)
+            .claim("client_status", null)
             .build();
 
         verifier.verify(claims, context);
 
         assertThat(context.getKey()).isEqualTo(TestUtils.DEVICE_PUBLIC_KEY);
-        assertThat(context.getStatusListRef()).isNull();
+        assertThat(context.getClientStatusRef()).isNull();
     }
 
     @Test
-    void emptyStatus() throws BadJWTException {
+    void emptyClientStatus() {
         var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
-            .claim("status", Collections.emptyMap())
+            .claim("client_status", Collections.emptyMap())
             .build();
 
-        verifier.verify(claims, context);
+        assertThatThrownBy(() -> verifier.verify(claims, context))
+            .isInstanceOf(BadJWTException.class)
+            .hasMessage("Invalid client status reference: could not be parsed");
+    }
 
-        assertThat(context.getKey()).isEqualTo(TestUtils.DEVICE_PUBLIC_KEY);
-        assertThat(context.getStatusListRef()).isNull();
+    @Test
+    void missingStatus() {
+        var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
+            .claim("client_status", Map.of("exp", VALID_CLIENT_STATUS_EXP))
+            .build();
+
+        assertThatThrownBy(() -> verifier.verify(claims, context))
+            .isInstanceOf(BadJWTException.class)
+            .hasMessage("Invalid client status reference: could not be parsed");
+    }
+
+    @Test
+    void emptyStatus() {
+        var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
+            .claim("client_status", Map.of("exp", VALID_CLIENT_STATUS_EXP, "status", Collections.emptyMap()))
+            .build();
+
+        assertThatThrownBy(() -> verifier.verify(claims, context))
+            .isInstanceOf(BadJWTException.class)
+            .hasMessage("Invalid client status reference: could not be parsed");
+    }
+
+    @Test
+    void missingStatusExpiration() {
+        var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
+            .claim("client_status", Map.of("status", Map.of("status_list", Map.of("uri", "http://bdr.de/pidp/dummy-status-list", "idx", 10))))
+            .build();
+
+        assertThatThrownBy(() -> verifier.verify(claims, context))
+            .isInstanceOf(BadJWTException.class)
+            .hasMessage("Invalid client status reference: could not be parsed");
+    }
+
+    @Test
+    void invalidStatusExpirationType() {
+        var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
+            .claim("client_status", Map.of("exp", "2026-11-20T12:37:00Z", "status", Map.of("status_list", Map.of("uri", "http://bdr.de/pidp/dummy-status-list", "idx", 10))))
+            .build();
+
+        assertThatThrownBy(() -> verifier.verify(claims, context))
+            .isInstanceOf(BadJWTException.class)
+            .hasMessage("Invalid client status reference: could not be parsed");
+    }
+
+    @Test
+    void invalidStatusExpirationTooShort() {
+        var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
+            .claim("client_status", Map.of("exp", Instant.now().plus(5, ChronoUnit.DAYS).getEpochSecond(), "status", Map.of("status_list", Map.of("uri", "http://bdr.de/pidp/dummy-status-list", "idx", 10))))
+            .build();
+
+        assertThatThrownBy(() -> verifier.verify(claims, context))
+            .isInstanceOf(BadJWTException.class)
+            .hasMessage("Invalid client status reference: exp is less than 14 days in the future");
+    }
+
+    @Test
+    void invalidStatusExpirationAlreadyExpired() {
+        var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
+            .claim("client_status", Map.of("exp", Instant.now().minus(15, ChronoUnit.DAYS).getEpochSecond(), "status", Map.of("status_list", Map.of("uri", "http://bdr.de/pidp/dummy-status-list", "idx", 10))))
+            .build();
+
+        assertThatThrownBy(() -> verifier.verify(claims, context))
+            .isInstanceOf(BadJWTException.class)
+            .hasMessage("Invalid client status reference: exp is less than 14 days in the future");
     }
 
     @Test
     void emptyStatusList() {
         var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
-            .claim("status", Map.of("status_list", Collections.emptyMap()))
+            .claim("client_status", Map.of("exp", VALID_CLIENT_STATUS_EXP, "status", Map.of("status_list", Collections.emptyMap())))
             .build();
 
         assertThatThrownBy(() -> verifier.verify(claims, context))
             .isInstanceOf(BadJWTException.class)
-            .hasMessage("Invalid status list reference: could not be parsed");
+            .hasMessage("Invalid client status reference: could not be parsed");
     }
 
     @Test
     void missingStatusListURI() {
         var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
-            .claim("status", Map.of("status_list", Map.of("idx", 10)))
+            .claim("client_status", Map.of("exp", VALID_CLIENT_STATUS_EXP, "status", Map.of("status_list", Map.of("idx", 10))))
             .build();
 
         assertThatThrownBy(() -> verifier.verify(claims, context))
             .isInstanceOf(BadJWTException.class)
-            .hasMessage("Invalid status list reference: could not be parsed");
+            .hasMessage("Invalid client status reference: could not be parsed");
     }
 
     @Test
     void missingStatusListIndex() {
         var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
-            .claim("status", Map.of("status_list", Map.of("uri", "http://bdr.de/pidp/dummy-status-list")))
+            .claim("client_status", Map.of("exp", VALID_CLIENT_STATUS_EXP, "status", Map.of("status_list", Map.of("uri", "http://bdr.de/pidp/dummy-status-list"))))
             .build();
 
         assertThatThrownBy(() -> verifier.verify(claims, context))
             .isInstanceOf(BadJWTException.class)
-            .hasMessage("Invalid status list reference: could not be parsed");
+            .hasMessage("Invalid client status reference: could not be parsed");
     }
 
     @Test
     void invalidStatusListURI() {
         var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
-            .claim("status", Map.of("status_list", Map.of("uri", "no valid URI", "idx", 10)))
+            .claim("client_status", Map.of("exp", VALID_CLIENT_STATUS_EXP, "status", Map.of("status_list", Map.of("uri", "no valid URI", "idx", 10))))
             .build();
 
         assertThatThrownBy(() -> verifier.verify(claims, context))
             .isInstanceOf(BadJWTException.class)
-            .hasMessage("Invalid status list reference: could not be parsed");
+            .hasMessage("Invalid client status reference: could not be parsed");
     }
 
     @Test
     void invalidStatusListIndexType() {
         var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults()
-            .claim("status", Map.of("status_list", Map.of("uri", "http://bdr.de/pidp/dummy-status-list", "idx", "10")))
+            .claim("client_status", Map.of("exp", VALID_CLIENT_STATUS_EXP, "status", Map.of("status_list", Map.of("uri", "http://bdr.de/pidp/dummy-status-list", "idx", "10"))))
             .build();
 
         assertThatThrownBy(() -> verifier.verify(claims, context))
             .isInstanceOf(BadJWTException.class)
-            .hasMessage("Invalid status list reference: could not be parsed");
+            .hasMessage("Invalid client status reference: could not be parsed");
     }
 }

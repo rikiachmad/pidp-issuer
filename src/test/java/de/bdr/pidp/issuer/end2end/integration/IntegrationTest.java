@@ -10,6 +10,9 @@ import org.springframework.boot.test.context.SpringBootTest;
  * Base class of the integration tests. Use this as a base class whenever you need the spring application to start.
  * All tests extending this class share the spring application - so it's only started once.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT, properties = {
+    "pidi.issuance.credential-response-enc-required=false",
+    "pidi.issuance.registration-cert-path=classpath:registration/sandbox-registration-certificate.jwt"
+})
 public abstract class IntegrationTest {
 }

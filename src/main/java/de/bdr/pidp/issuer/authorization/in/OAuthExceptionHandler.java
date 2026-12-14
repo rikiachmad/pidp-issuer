@@ -4,6 +4,7 @@
  */
 package de.bdr.pidp.issuer.authorization.in;
 
+import de.bdr.pidp.issuer.authorization.core.exception.AdmissionControlRateLimitExhaustedException;
 import de.bdr.pidp.issuer.authorization.core.exception.FinishAuthException;
 import de.bdr.pidp.issuer.authorization.core.exception.OAuthException;
 import de.bdr.pidp.issuer.authorization.core.exception.ParameterTooLongException;
@@ -97,6 +98,15 @@ public class OAuthExceptionHandler {
     public ResponseEntity<JsonNode> handleSessionExpiredException(SessionExpiredException ex) {
         log.error("Session was expired", ex);
         return createErrorResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    @ExceptionHandler(AdmissionControlRateLimitExhaustedException.class)
+    public ResponseEntity<Void> handleAdmissionControlRateLimitExhaustedException(AdmissionControlRateLimitExhaustedException ex) {
+        log.warn("Admission control, rate limit exhausted", ex);
+        return ResponseEntity
+            .status(HttpStatus.TOO_MANY_REQUESTS)
+            .header("Retry-After", String.valueOf(ex.getSecondsToWaitForRefill()))
+            .build();
     }
 
     private ResponseEntity<JsonNode> createErrorResponse(HttpStatus status, String errorCode) {

@@ -9,12 +9,14 @@ import com.nimbusds.jose.JWSSigner;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 
+import java.time.Instant;
+
 public interface RefreshTokenSignerPortOut {
 
     SigningContext signingContext();
 
     <C extends SecurityContext> JWKSource<C> jwkSource();
 
-    record SigningContext(JWSSigner signer, JWSAlgorithm algorithm, String keyID) {
+    record SigningContext(JWSSigner signer, JWSAlgorithm algorithm, String keyID, Instant certExpirationTime) {
     }
 }

@@ -98,7 +98,7 @@ public class DPoPValidator {
             var keyAttestation = SignedJWT.parse(jwt);
             var clientId = UUID.fromString(clientIdString);
             var keyAttestationCert = clientConfigurationService.getKeyAttestationCerts(clientId);
-            var attestedKeys = keyAttestationVerifier.verify(keyAttestation, keyAttestationCert);
+            var attestedKeys = keyAttestationVerifier.verify(keyAttestation, keyAttestationCert, clientIdString);
             if (attestedKeys.size() != 1) {
                 throw invalidDPoPProof(acceptedAlgs, "attested_keys does not contains exactly one key.");
             }

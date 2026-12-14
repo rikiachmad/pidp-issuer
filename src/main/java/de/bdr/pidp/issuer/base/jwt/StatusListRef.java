@@ -5,7 +5,6 @@
 package de.bdr.pidp.issuer.base.jwt;
 
 import com.nimbusds.jose.util.JSONObjectUtils;
-import com.nimbusds.jwt.JWTClaimsSet;
 import net.minidev.json.JSONObject;
 import org.jspecify.annotations.Nullable;
 
@@ -36,8 +35,8 @@ public record StatusListRef(URI uri, int index) {
         this(URI.create(uri), index);
     }
 
-    public static @Nullable StatusListRef parse(final JWTClaimsSet jwtClaimsSet) throws ParseException {
-        var status = jwtClaimsSet.getJSONObjectClaim(STATUS_CLAIM);
+    public static @Nullable StatusListRef parse(final Map<String, Object> jwtClaims) throws ParseException {
+        var status = JSONObjectUtils.getJSONObject(jwtClaims, STATUS_CLAIM);
         if (status == null) {
             return null;
         }

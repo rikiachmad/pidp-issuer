@@ -125,6 +125,12 @@ class AuthSessionDataPostgresAdapter implements ParDataPortOut, AuthorizeDataPor
 
     @Transactional
     @Override
+    public boolean markAuthorizationCodeAsConsumed(String authorizationCode) {
+        return authSessionRepository.markAuthorizationCodeAsConsumed(authorizationCode) > 0;
+    }
+
+    @Transactional
+    @Override
     public void save(AuthSessionView authSessionView) {
         if (authSessionView instanceof AuthSession authSession) {
             var entity = authSessionRepository.getReferenceById(authSession.getSessionId());
@@ -146,10 +152,6 @@ class AuthSessionDataPostgresAdapter implements ParDataPortOut, AuthorizeDataPor
         // Authorization code
         target.setAuthorizationCode(source.getAuthorizationCode());
         target.setAuthorizationCodeExpirationTime(source.getAuthorizationCodeExpirationTime());
-
-        // Client Attestation status list ref
-        target.setClientAttestationStatusListRefURI(source.getClientAttestationStatusListRefURI());
-        target.setClientAttestationStatusListRefIndex(source.getClientAttestationStatusListRefIndex());
 
         // Client identifiers
         target.setClientId(source.getClientId());
@@ -188,7 +190,7 @@ class AuthSessionDataPostgresAdapter implements ParDataPortOut, AuthorizeDataPor
 
     private void setExpirationTime(AuthSessionEntity entity, Duration sessionExpirationTime) {
         /*
-        Postgress timestamp contains only microseconds and no nanoseconds
+        Postgres timestamp contains only microseconds and no nanoseconds
          */
         entity.setExpires(Instant.now().plus(sessionExpirationTime).truncatedTo(ChronoUnit.MICROS));
     }

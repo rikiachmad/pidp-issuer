@@ -26,6 +26,7 @@ import org.mockito.Captor;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -81,7 +82,7 @@ class CredentialCreationServiceTest {
         var expectedCredential = "test-credential";
         var statusReferences = provideStatusReferences(1);
 
-        when(statusListAdapter.acquireFreeIndices(1)).thenReturn(statusReferences);
+        when(statusListAdapter.acquireFreeIndices(eq(1), any())).thenReturn(statusReferences);
         when(credentialCreator.create(any(), any(), any(), any())).thenReturn(expectedCredential);
 
         var bindingKeys = provideBindingKeys(1);
@@ -105,21 +106,23 @@ class CredentialCreationServiceTest {
         var expectedCredentials = List.of("cred1", "cred2", "cred3");
         var statusReferences = provideStatusReferences(count);
 
-        when(statusListAdapter.acquireFreeIndices(count)).thenReturn(statusReferences);
-        when(credentialCreator.create(any(), any(), any(), any()))
-            .thenReturn(expectedCredentials.get(0), expectedCredentials.get(1), expectedCredentials.get(2));
+        when(statusListAdapter.acquireFreeIndices(eq(count), any())).thenReturn(statusReferences);
+        when(credentialCreator.create(any(), any(), any()))
+            .thenReturn(List.of(expectedCredentials.get(0), expectedCredentials.get(1), expectedCredentials.get(2)));
 
         var bindingKeys = provideBindingKeys(count);
         var identityData = PidTestData.TEST_IDENTITY_DATA;
 
+        var pidSigningKeysAndStatusReferences = new ArrayList<PidBindingKeyAndStatusReference>(count);
+        for (int i = 0; i < count; i++) {
+            pidSigningKeysAndStatusReferences.add(new PidBindingKeyAndStatusReference(bindingKeys.get(i), statusReferences.get(i)));
+        }
         // When
         var result = subject.buildCredentials(bindingKeys, identityData, supportedID, REFRESH_TOKEN_ID);
 
         // Then
         assertThat(result).containsExactlyElementsOf(expectedCredentials);
-        verify(credentialCreator).create(any(), eq(bindingKeys.get(0)), eq(statusReferences.get(0)), any());
-        verify(credentialCreator).create(any(), eq(bindingKeys.get(1)), eq(statusReferences.get(1)), any());
-        verify(credentialCreator).create(any(), eq(bindingKeys.get(2)), eq(statusReferences.get(2)), any());
+        verify(credentialCreator).create(any(), eq(pidSigningKeysAndStatusReferences), any());
         verify(pidLifecycleAdapter).registerPIDs(eq(REFRESH_TOKEN_ID), any(), statusListCaptor.capture());
         assertThat(statusListCaptor.getValue()).hasSize(count);
     }
@@ -132,9 +135,9 @@ class CredentialCreationServiceTest {
         var expectedCredentials = List.of("cred1", "cred2");
         var statusReferences = provideStatusReferences(statusRefCount);
 
-        when(statusListAdapter.acquireFreeIndices(bindingKeyCount)).thenReturn(statusReferences);
-        when(credentialCreator.create(any(), any(), any(), any()))
-            .thenReturn(expectedCredentials.get(0), expectedCredentials.get(1));
+        when(statusListAdapter.acquireFreeIndices(eq(bindingKeyCount), any())).thenReturn(statusReferences);
+        when(credentialCreator.create(any(), any(), any()))
+            .thenReturn(List.of(expectedCredentials.get(0), expectedCredentials.get(1)));
 
         var bindingKeys = provideBindingKeys(bindingKeyCount);
         var identityData = PidTestData.TEST_IDENTITY_DATA;
@@ -144,8 +147,7 @@ class CredentialCreationServiceTest {
 
         // Then
         assertThat(result).containsExactlyElementsOf(expectedCredentials);
-        verify(credentialCreator).create(any(), eq(bindingKeys.get(0)), eq(statusReferences.get(0)), any());
-        verify(credentialCreator).create(any(), eq(bindingKeys.get(1)), eq(statusReferences.get(1)), any());
+        verify(credentialCreator).create(any(), any(), any());
         verify(pidLifecycleAdapter).registerPIDs(eq(REFRESH_TOKEN_ID), any(), statusListCaptor.capture());
         assertThat(statusListCaptor.getValue()).hasSize(statusRefCount);
     }
@@ -158,9 +160,9 @@ class CredentialCreationServiceTest {
         var expectedCredentials = List.of("cred1", "cred2");
         var statusReferences = provideStatusReferences(statusRefCount);
 
-        when(statusListAdapter.acquireFreeIndices(bindingKeyCount)).thenReturn(statusReferences.subList(0, bindingKeyCount));
-        when(credentialCreator.create(any(), any(), any(), any()))
-            .thenReturn(expectedCredentials.get(0), expectedCredentials.get(1));
+        when(statusListAdapter.acquireFreeIndices(eq(bindingKeyCount), any())).thenReturn(statusReferences.subList(0, bindingKeyCount));
+        when(credentialCreator.create(any(), any(), any()))
+            .thenReturn(List.of(expectedCredentials.get(0), expectedCredentials.get(1)));
 
         var bindingKeys = provideBindingKeys(bindingKeyCount);
         var identityData = PidTestData.TEST_IDENTITY_DATA;
@@ -170,8 +172,7 @@ class CredentialCreationServiceTest {
 
         // Then
         assertThat(result).containsExactlyElementsOf(expectedCredentials);
-        verify(credentialCreator).create(any(), eq(bindingKeys.get(0)), eq(statusReferences.get(0)), any());
-        verify(credentialCreator).create(any(), eq(bindingKeys.get(1)), eq(statusReferences.get(1)), any());
+        verify(credentialCreator).create(any(), any(), any());
         verify(pidLifecycleAdapter).registerPIDs(eq(REFRESH_TOKEN_ID), any(), statusListCaptor.capture());
         assertThat(statusListCaptor.getValue()).hasSize(bindingKeyCount);
     }
@@ -189,7 +190,6 @@ class CredentialCreationServiceTest {
             .hasMessageContaining("Credential creator not found for credential id " + unsupportedID);
     }
 
-//    @Test
     @ParameterizedTest
     @ValueSource(classes = {PidServerException.class, PidpServiceUnavailableException.class})
     void createCredentialsFailsWhenRegistrationOfPidsFails(Class<? extends Exception> exceptionClass) {
@@ -197,7 +197,7 @@ class CredentialCreationServiceTest {
         var expectedCredential = "test-credential";
         var statusReferences = provideStatusReferences(1);
 
-        when(statusListAdapter.acquireFreeIndices(1)).thenReturn(statusReferences);
+        when(statusListAdapter.acquireFreeIndices(eq(1), any())).thenReturn(statusReferences);
         when(credentialCreator.create(any(), any(), any(), any())).thenReturn(expectedCredential);
         doThrow(exceptionClass).when(pidLifecycleAdapter).registerPIDs(eq(REFRESH_TOKEN_ID), any(), any());
 

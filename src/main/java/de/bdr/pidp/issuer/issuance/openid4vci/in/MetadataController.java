@@ -18,9 +18,12 @@ import de.bdr.pidp.issuer.issuance.core.signer.MetadataSigner;
 import de.bdr.pidp.issuer.issuance.openid4vci.in.model.SdJwtVcMetadata;
 import de.bdr.pidp.issuer.issuance.openid4vci.in.model.SdJwtVcMetadataKeys;
 import de.bdr.pidp.issuer.issuance.openid4vci.service.MetadataService;
+import org.jspecify.annotations.NullMarked;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.retry.annotation.Retryable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,62 +33,51 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
+@NullMarked
 @RestController("issuanceMetadataController")
 class MetadataController {
     protected static final String OPENIDVCI_ISSUER_METADATA_JWT_TYPE = "openidvci-issuer-metadata+jwt";
 
     private final Issuer credentialIssuer;
-    private final String credentialIssuerMetadataJSON;
-    private final JWTClaimsSet credentialIssuerMetadataJWTClaims;
+    private final AtomicReference<String> credentialIssuerMetadataJSON;
+    private final AtomicReference<String> credentialIssuerMetadataJWT;
 
     private final MetadataSigner metadataSigner;
     private final MetadataService metadataService;
+    private final CredentialIssuerMetadata credentialIssuerMetadata;
 
     MetadataController(
         CredentialIssuerMetadata issuerMetadata,
         MetadataService metadataService,
         MetadataSigner metadataSigner
     ) throws ParseException {
-        credentialIssuer = issuerMetadata.credentialIssuer();
-        credentialIssuerMetadataJSON = issuerMetadata.toJSONObject().toJSONString();
-        credentialIssuerMetadataJWTClaims = JWTClaimsSet.parse(credentialIssuerMetadataJSON);
+        this.credentialIssuerMetadata = issuerMetadata;
         this.metadataService = metadataService;
         this.metadataSigner = metadataSigner;
+        this.credentialIssuer = issuerMetadata.credentialIssuer();
+
+        var metadataJSON = issuerMetadata.toJSONObject();
+        String metadataJWT = generateMetadataJWT(
+            this.credentialIssuer,
+            JWTClaimsSet.parse(metadataJSON),
+            this.metadataSigner
+        );
+        this.credentialIssuerMetadataJSON = new AtomicReference<>(metadataJSON.toJSONString());
+        this.credentialIssuerMetadataJWT = new AtomicReference<>(metadataJWT);
     }
 
     @GetMapping(path = {"/.well-known/openid-credential-issuer"})
     ResponseEntity<String> getCredentialIssuerMetadataJSON() {
         HttpHeaders responseHeaders = new HttpHeaders();
         responseHeaders.setContentType(MediaType.APPLICATION_JSON);
-        return ResponseEntity.ok().headers(responseHeaders).body(credentialIssuerMetadataJSON);
+        return ResponseEntity.ok().headers(responseHeaders).body(credentialIssuerMetadataJSON.get());
     }
 
     @GetMapping(path = "/.well-known/openid-credential-issuer", produces = "application/jwt")
     String getCredentialIssuerMetadataJWT() {
-        Base64 certChain;
-        try {
-            certChain = Base64.encode(metadataSigner.getAccessCertificate().getEncoded());
-        } catch (CertificateEncodingException e) {
-            throw new PidServerException("Failed to encode access certificate", e);
-        }
-
-        try {
-            var claims = new JWTClaimsSet.Builder(credentialIssuerMetadataJWTClaims)
-                .subject(credentialIssuer.getValue())
-                .issueTime(new Date())
-                .build();
-            JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.ES256)
-                .keyID(metadataSigner.getSignerKey().getKeyID())
-                .x509CertChain(List.of(certChain))
-                .type(new JOSEObjectType(OPENIDVCI_ISSUER_METADATA_JWT_TYPE))
-                .build();
-            var jws = new SignedJWT(header, claims);
-            jws.sign(metadataSigner.getSigner());
-            return jws.serialize();
-        } catch (JOSEException e) {
-            throw new PidServerException("credential metadate could not be signed", e);
-        }
+        return credentialIssuerMetadataJWT.get();
     }
 
     @GetMapping(path = {"/.well-known/jwt-vc-issuer"}, produces = "application/json")
@@ -97,5 +89,40 @@ class MetadataController {
         Collection<Object> issuerJwks = new ArrayList<>();
         jwks.forEach(jwk -> issuerJwks.add(jwk.toJSONObject()));
         return new SdJwtVcMetadata(credentialIssuer.getValue(), new SdJwtVcMetadataKeys(issuerJwks));
+    }
+
+    @Scheduled(cron = "${pidi.metadata.cache-refresh-cron}")
+    @Retryable(retryFor = RuntimeException.class)
+    void refreshIssuerMetadata() throws ParseException {
+        var metadataJSON = credentialIssuerMetadata.toJSONObject();
+        var metadataJWT = generateMetadataJWT(credentialIssuer, JWTClaimsSet.parse(metadataJSON), metadataSigner);
+        credentialIssuerMetadataJSON.set(metadataJSON.toJSONString());
+        credentialIssuerMetadataJWT.set(metadataJWT);
+    }
+
+    private static String generateMetadataJWT(Issuer issuer, JWTClaimsSet metadataClaims, MetadataSigner signer) {
+        Base64 certChain;
+        try {
+            certChain = Base64.encode(signer.getAccessCertificate().getEncoded());
+        } catch (CertificateEncodingException e) {
+            throw new PidServerException("Failed to encode access certificate", e);
+        }
+
+        try {
+            var claims = new JWTClaimsSet.Builder(metadataClaims)
+                .subject(issuer.getValue())
+                .issueTime(new Date())
+                .build();
+            JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.ES256)
+                .keyID(signer.getSignerKey().getKeyID())
+                .x509CertChain(List.of(certChain))
+                .type(new JOSEObjectType(OPENIDVCI_ISSUER_METADATA_JWT_TYPE))
+                .build();
+            var jws = new SignedJWT(header, claims);
+            jws.sign(signer.getSigner());
+            return jws.serialize();
+        } catch (JOSEException e) {
+            throw new PidServerException("credential metadata could not be signed", e);
+        }
     }
 }

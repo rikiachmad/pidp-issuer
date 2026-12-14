@@ -11,7 +11,8 @@ import de.bdr.pidp.issuer.authorization.core.domain.SeedCredential;
 import de.bdr.pidp.issuer.authorization.core.service.RefreshTokenIssuer;
 import de.bdr.pidp.issuer.authorization.port.out.RefreshTokenLifecyclePortOut;
 import de.bdr.pidp.issuer.base.PidServerException;
-import de.bdr.pidp.issuer.base.jwt.StatusListRef;
+import de.bdr.pidp.issuer.base.constants.RefreshTokenClaims;
+import de.bdr.pidp.issuer.base.jwt.ClientStatusRef;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -30,7 +31,7 @@ public class RefreshTokenIssuanceHandler {
     }
 
     public RefreshTokenData processTokenRequest(String clientId, String scope, JWKThumbprintConfirmation dpopJwkThumbprint,
-                                                SeedCredential seedCredential, @Nullable StatusListRef clientAttestationStatusListRef) {
+                                                SeedCredential seedCredential, @Nullable ClientStatusRef clientAttestationClientStatusRef) {
         var token = refreshTokenIssuer.buildRefreshToken(
             clientId,
             scope,
@@ -38,16 +39,22 @@ public class RefreshTokenIssuanceHandler {
             seedCredential
         );
 
-        registerTokenLifecycle(token, clientAttestationStatusListRef);
+        registerTokenLifecycle(token, clientAttestationClientStatusRef);
 
         var timeout = timeoutInSeconds(token);
         return new RefreshTokenData(token, timeout);
     }
 
-    private void registerTokenLifecycle(SignedJWT token, @Nullable StatusListRef statusListRef) {
+    public void processRefreshTokenRequest(String refreshTokenID, @Nullable ClientStatusRef clientAttestationClientStatusRef) {
+        if (clientAttestationClientStatusRef != null) {
+            refreshTokenLifecyclePort.updateTokenStatusRef(refreshTokenID, clientAttestationClientStatusRef);
+        }
+    }
+
+    private void registerTokenLifecycle(SignedJWT token, @Nullable ClientStatusRef clientStatusRef) {
         try {
             var claims = token.getJWTClaimsSet();
-            refreshTokenLifecyclePort.registerToken(claims.getJWTID(), claims.getSubject(), claims.getExpirationTime().toInstant(), statusListRef);
+            refreshTokenLifecyclePort.registerToken(claims.getJWTID(), claims.getSubject(), claims.getStringClaim(RefreshTokenClaims.CLIENT_ID), claims.getExpirationTime().toInstant(), clientStatusRef);
         } catch (ParseException e) {
             // will not be parsed, since it was just created, this exception shall not occur
             throw new PidServerException("Could not access claims set of generated refresh_token", e);

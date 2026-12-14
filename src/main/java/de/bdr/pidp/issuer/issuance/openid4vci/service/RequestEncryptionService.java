@@ -9,10 +9,10 @@ import de.bdr.pidp.issuer.issuance.config.model.RequestEncryptionJWKSupplier;
 import de.bdr.pidp.issuer.issuance.openid4vci.out.kms.KMSRequestEncryptionKeyAdapter;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NullMarked;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 @NullMarked
-@Component
+@Service
 @RequiredArgsConstructor
 public class RequestEncryptionService implements RequestEncryptionJWKSupplier {
     private final KMSRequestEncryptionKeyAdapter requestEncryptionAdapter;

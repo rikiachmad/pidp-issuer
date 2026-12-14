@@ -6,12 +6,10 @@ package de.bdr.pidp.issuer.issuance.openid4vci.service;
 
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.proc.BadJWTException;
-import com.nimbusds.oauth2.sdk.Scope;
 import com.nimbusds.oauth2.sdk.dpop.JWKThumbprintConfirmation;
 import com.nimbusds.oauth2.sdk.id.Issuer;
 import com.nimbusds.openid.connect.sdk.validators.BadJWTExceptions;
 import de.bdr.pidp.issuer.base.constants.AccessTokenClaims;
-import de.bdr.pidp.issuer.base.jwt.InsufficientScopeException;
 import de.bdr.pidp.issuer.base.jwt.JWTClaimsVerifier;
 import org.jspecify.annotations.NullMarked;
 
@@ -43,7 +41,7 @@ public class AccessTokenClaimsVerifier extends JWTClaimsVerifier<AccessTokenSecu
 
         verifyClientIDClaim(claimsSet);
 
-        verifyScopeClaim(claimsSet, context.getScope());
+        verifyScopeClaimExists(claimsSet);
 
         verifySeedCredentialRefClaim(claimsSet);
 
@@ -91,7 +89,7 @@ public class AccessTokenClaimsVerifier extends JWTClaimsVerifier<AccessTokenSecu
         }
     }
 
-    private void verifyScopeClaim(JWTClaimsSet claimsSet, Scope expected) throws BadJWTException {
+    private void verifyScopeClaimExists(JWTClaimsSet claimsSet) throws BadJWTException {
         final String scopeString;
         try {
             scopeString = claimsSet.getStringClaim(AccessTokenClaims.SCOPE);
@@ -99,13 +97,8 @@ public class AccessTokenClaimsVerifier extends JWTClaimsVerifier<AccessTokenSecu
             throw new BadJWTException("Invalid JWT scope (%s) claim".formatted(AccessTokenClaims.SCOPE), e);
         }
 
-        var scope = Scope.parse(scopeString);
-        if (scope == null || scope.isEmpty()) {
+        if (scopeString == null || scopeString.isBlank()) {
             throw new BadJWTException("Missing JWT scope (%s) claim".formatted(AccessTokenClaims.SCOPE));
-        }
-
-        if (!scope.containsAll(expected)) {
-            throw new InsufficientScopeException(expected);
         }
     }
 

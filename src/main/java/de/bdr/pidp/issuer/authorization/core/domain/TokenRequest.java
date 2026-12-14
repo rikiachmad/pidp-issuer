@@ -4,6 +4,7 @@
  */
 package de.bdr.pidp.issuer.authorization.core.domain;
 
+import com.nimbusds.jwt.SignedJWT;
 import de.bdr.pidp.issuer.authorization.core.exception.InvalidGrantException;
 import de.bdr.pidp.issuer.authorization.core.exception.InvalidRequestException;
 import de.bdr.pidp.issuer.base.RandomUtil;
@@ -24,6 +25,9 @@ public class TokenRequest extends OAuthRequest {
     private final String codeVerifier;
     private final String redirectUri;
     private final String authCode;
+
+    private final SignedJWT attestation;
+    private final SignedJWT attestationPoP;
     @Nullable
     private final List<String> dpopHeaders;
 
@@ -33,6 +37,9 @@ public class TokenRequest extends OAuthRequest {
         if (!RandomUtil.isValid(this.authCode)) {
             throw new InvalidGrantException("invalid authorization code");
         }
+        this.attestation = readClientAttestation(allHeaders);
+        this.attestationPoP = readClientAttestationPoP(allHeaders);
+
         this.codeVerifier = readRequiredParam(params, CODE_VERIFIER_PARAM);
         this.redirectUri = readRequiredParam(params, REDIRECT_URI_PARAM);
 

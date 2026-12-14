@@ -68,7 +68,7 @@ class ClientAttestationPoPClaimsVerifier extends JWTClaimsVerifier<ClientAttesta
             }
 
             if (challenge == null) {
-                return; // not required for now
+                throw new MissingChallengeException("Missing JWT challenge (challenge) claim");
             }
 
             if (!challengeCheck.test(Nonce.parse(challenge))) {

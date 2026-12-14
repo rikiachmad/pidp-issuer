@@ -5,7 +5,6 @@
 package de.bdr.pidp.issuer.issuance.openid4vci.service;
 
 import com.nimbusds.jose.proc.SecurityContext;
-import com.nimbusds.oauth2.sdk.Scope;
 import com.nimbusds.oauth2.sdk.id.Issuer;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +14,5 @@ import org.jspecify.annotations.NullMarked;
 @RequiredArgsConstructor
 @Getter
 public class AccessTokenSecurityContext implements SecurityContext {
-
     private final Issuer authServer;
-    private final Scope scope;
 }

@@ -4,12 +4,16 @@
  */
 package de.bdr.pidp.issuer.authorization.core.flows;
 
+import de.bdr.pidp.issuer.authorization.core.domain.AccessTokenData;
+import de.bdr.pidp.issuer.authorization.core.domain.AuthUsageEIDEvent;
+import de.bdr.pidp.issuer.authorization.core.domain.AuthUsageRefreshEvent;
 import de.bdr.pidp.issuer.authorization.core.domain.RefreshTokenData;
 import de.bdr.pidp.issuer.authorization.core.domain.Requests;
 import de.bdr.pidp.issuer.authorization.core.domain.SeedCredential;
 import de.bdr.pidp.issuer.authorization.core.domain.data.AuthSession;
 import de.bdr.pidp.issuer.authorization.core.exception.InvalidGrantException;
 import de.bdr.pidp.issuer.authorization.core.exception.SessionNotFoundException;
+import de.bdr.pidp.issuer.authorization.core.particle.AdmissionControlValidator;
 import de.bdr.pidp.issuer.authorization.core.particle.ClientAttestationValidator;
 import de.bdr.pidp.issuer.authorization.core.particle.ClientIdValidator;
 import de.bdr.pidp.issuer.authorization.core.particle.PKCEValidator;
@@ -27,16 +31,20 @@ import de.bdr.pidp.issuer.authorization.port.out.TokenDataPortOut;
 import de.bdr.pidp.issuer.base.Nonce;
 import de.bdr.pidp.issuer.base.PidServerException;
 import de.bdr.pidp.issuer.base.RandomUtil;
+import de.bdr.pidp.issuer.testdata.ClientIds;
+import de.bdr.pidp.issuer.testdata.TestAccessTokenIssuer;
 import de.bdr.pidp.issuer.testdata.TestRefreshTokenIssuer;
+import de.bdr.pidp.issuer.testdata.TestUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,6 +52,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
@@ -58,6 +68,8 @@ class TokenServiceTest {
     private ScopeValidator scopeValidator;
     @Mock
     private ClientAttestationValidator clientAttestationValidator;
+    @Mock
+    private AdmissionControlValidator admissionControlValidator;
     @Mock
     private TokenDataPortOut tokenDataPortOut;
     @Mock
@@ -74,6 +86,8 @@ class TokenServiceTest {
     private RefreshTokenIssuanceHandler refreshTokenIssuanceHandler;
     @Mock
     private RefreshTokenValidationHandler refreshTokenValidationHandler;
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
 
     @InjectMocks
     private TokenService tokenService;
@@ -81,12 +95,19 @@ class TokenServiceTest {
     @Test
     void processTokenRequest() {
         // given - mock session
-        var mockSession = Mockito.mock(AuthSession.class);
+        var mockSession = mock(AuthSession.class);
         doReturn(mockSession).when(tokenDataPortOut).loadByAuthorizationCode(anyString());
         doReturn(Requests.TOKEN_REQUEST).when(mockSession).getNextExpectedRequest();
+        doReturn(ClientIds.validClientIdForChain().toString()).when(mockSession).getClientId();
         doReturn(Instant.now().plusSeconds(30)).when(mockSession).getAuthorizationCodeExpirationTime();
         doReturn(new Nonce(RandomUtil.randomString(), Duration.ofSeconds(30))).when(dPoPNonceService).provideAndSave(mockSession);
-        doReturn(new RefreshTokenData(TestRefreshTokenIssuer.buildRefreshToken(), Instant.now().toEpochMilli())).when(refreshTokenIssuanceHandler).processTokenRequest(any(), any(), any(), any(), any());
+        doReturn(true).when(tokenDataPortOut).markAuthorizationCodeAsConsumed(anyString());
+        doReturn(new AccessTokenData(UUID.randomUUID(), TestAccessTokenIssuer.buildAccessToken(), "JWT", 60))
+            .when(tokenHandler).processTokenRequest(any(), any(), any(), any());
+        doReturn(new RefreshTokenData(TestRefreshTokenIssuer.buildRefreshToken(), Instant.now().toEpochMilli()))
+            .when(refreshTokenIssuanceHandler).processTokenRequest(any(), any(), any(), any(), any());
+        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF))
+            .when(clientAttestationValidator).validateClientAttestation(any(), any(), any());
 
         // when
         var request = RequestUtil.getTokenRequest(null);
@@ -96,8 +117,37 @@ class TokenServiceTest {
         verify(tokenDataPortOut).loadByAuthorizationCode(request.getAuthCode());
         verify(pkceValidator).validateCodeVerifier(any(), any(), any());
         verify(redirectUriValidator).validateRedirectUri(any(), any());
+        verify(tokenDataPortOut).markAuthorizationCodeAsConsumed(request.getAuthCode());
         verify(tokenDataPortOut).save(mockSession);
         verify(tokenHandler).processTokenRequest(eq(mockSession), any(), any(), any());
+        verify(applicationEventPublisher).publishEvent(any(AuthUsageEIDEvent.class));
+    }
+
+    @Test
+    void processTokenRequestWithAlreadyConsumedAuthorizationCode() {
+        // given - mock session
+        var mockSession = mock(AuthSession.class);
+        doReturn(mockSession).when(tokenDataPortOut).loadByAuthorizationCode(anyString());
+        doReturn(Requests.TOKEN_REQUEST).when(mockSession).getNextExpectedRequest();
+        doReturn(ClientIds.validClientIdForChain().toString()).when(mockSession).getClientId();
+        doReturn(Instant.now().plusSeconds(30)).when(mockSession).getAuthorizationCodeExpirationTime();
+        doReturn(new Nonce(RandomUtil.randomString(), Duration.ofSeconds(30))).when(dPoPNonceService).provideAndSave(mockSession);
+        doReturn(false).when(tokenDataPortOut).markAuthorizationCodeAsConsumed(anyString());
+        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF))
+            .when(clientAttestationValidator).validateClientAttestation(any(), any(), any());
+
+        // when
+        var request = RequestUtil.getTokenRequest(null);
+        assertThatThrownBy(() -> tokenService.processTokenRequest(request))
+            .isInstanceOf(InvalidGrantException.class)
+            .hasMessageContaining("already redeemed");
+
+        // then - no token issuance happened, but session was still saved (finally block)
+        verify(tokenDataPortOut).markAuthorizationCodeAsConsumed(request.getAuthCode());
+        verify(tokenDataPortOut).save(mockSession);
+        verify(tokenHandler, never()).processTokenRequest(any(), any(), any(), any());
+        verify(refreshTokenIssuanceHandler, never()).processTokenRequest(any(), any(), any(), any(), any());
+        verify(applicationEventPublisher, never()).publishEvent(any());
     }
 
     @Test
@@ -108,12 +158,15 @@ class TokenServiceTest {
             .processTokenRequest(any(AuthSession.class), any(), any(), any());
 
         // given - mock session
-        var mockSession = Mockito.mock(AuthSession.class);
+        var mockSession = mock(AuthSession.class);
         doReturn(mockSession).when(tokenDataPortOut).loadByAuthorizationCode(anyString());
         doReturn(Requests.TOKEN_REQUEST).when(mockSession).getNextExpectedRequest();
         doReturn(Instant.now().plusSeconds(30)).when(mockSession).getAuthorizationCodeExpirationTime();
         doReturn(new Nonce(RandomUtil.randomString(), Duration.ofSeconds(30))).when(dPoPNonceService).provideAndSave(mockSession);
+        doReturn(true).when(tokenDataPortOut).markAuthorizationCodeAsConsumed(anyString());
         doReturn(new RefreshTokenData(TestRefreshTokenIssuer.buildRefreshToken(), Instant.now().toEpochMilli())).when(refreshTokenIssuanceHandler).processTokenRequest(any(), any(), any(), any(), any());
+        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF))
+            .when(clientAttestationValidator).validateClientAttestation(any(), any(), any());
 
         // when
         var request = RequestUtil.getTokenRequest(null);
@@ -128,7 +181,7 @@ class TokenServiceTest {
     @Test
     void processTokenRequestWithInvalidGrantWhenAuthorizationCodeExpired() {
         // given - mock session
-        var mockSession = Mockito.mock(AuthSession.class);
+        var mockSession = mock(AuthSession.class);
         doReturn(mockSession).when(tokenDataPortOut).loadByAuthorizationCode(anyString());
         doReturn(Instant.now().minusSeconds(30)).when(mockSession).getAuthorizationCodeExpirationTime();
 
@@ -145,11 +198,15 @@ class TokenServiceTest {
         var refreshToken = request.getRefreshToken();
 
         // given - mock session
-        var mockSession = Mockito.mock(AuthSession.class);
+        var mockSession = mock(AuthSession.class);
         doReturn(mockSession).when(refreshTokenDataPortOut).loadByRefreshToken(refreshToken);
         doReturn(new Nonce(RandomUtil.randomString(), Duration.ofSeconds(30))).when(dPoPNonceService).provideAndSave(mockSession);
+        doReturn(new AccessTokenData(UUID.randomUUID(), TestAccessTokenIssuer.buildAccessToken(), "JWT", 60))
+            .when(tokenHandler).processRefreshTokenRequest(any(), any(), any(), any(), anyString());
         doReturn(new SeedCredential("seedCredential", "reference", "sub", Instant.now().plusSeconds(30)))
             .when(refreshTokenValidationHandler).processRefreshTokenRequest(any(), any(), anyString(), any());
+        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF))
+            .when(clientAttestationValidator).validateClientAttestation(any(), any(), any());
 
         // when
         tokenService.processRefreshTokenRequest(request);
@@ -159,12 +216,13 @@ class TokenServiceTest {
         verify(refreshTokenDataPortOut).save(mockSession);
         verify(clientIdValidator).validateClientId(anyString());
         verify(scopeValidator).validateScope(anyString());
-        verify(clientAttestationValidator).validateClientAttestation(any(), any(), anyString());
         verify(dPoPValidator).validateDPoPProof(any(), any(), eq(false), any());
         verify(dPoPNonceService).provideAndSave(mockSession);
         verify(refreshTokenValidationHandler).processRefreshTokenRequest(any(), any(), anyString(), any());
+        verify(admissionControlValidator).validateAdmission();
         verify(tokenHandler).processRefreshTokenRequest(any(AuthSession.class), any(), anyString(), any(), any());
         verify(mockSession).setNextExpectedRequest(Requests.CREDENTIAL_REQUEST);
+        verify(applicationEventPublisher).publishEvent(any(AuthUsageRefreshEvent.class));
     }
 
     @Test
@@ -173,12 +231,16 @@ class TokenServiceTest {
         var refreshToken = request.getRefreshToken();
 
         // given - mock session
-        var mockSession = Mockito.mock(AuthSession.class);
+        var mockSession = mock(AuthSession.class);
         doThrow(SessionNotFoundException.class).when(refreshTokenDataPortOut).loadByRefreshToken(refreshToken);
         doReturn(mockSession).when(refreshTokenDataPortOut).initByRefreshToken(refreshToken);
         doReturn(new Nonce(RandomUtil.randomString(), Duration.ofSeconds(30))).when(dPoPNonceService).provideAndSave(mockSession);
+        doReturn(new AccessTokenData(UUID.randomUUID(), TestAccessTokenIssuer.buildAccessToken(), "JWT", 60))
+            .when(tokenHandler).processRefreshTokenRequest(any(), any(), any(), any(), any());
         doReturn(new SeedCredential("seedCredential", "reference", "sub", Instant.now().plusSeconds(30)))
             .when(refreshTokenValidationHandler).processRefreshTokenRequest(any(), any(), anyString(), any());
+        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF))
+            .when(clientAttestationValidator).validateClientAttestation(any(), any(), any());
 
         // when
         tokenService.processRefreshTokenRequest(request);
@@ -189,12 +251,13 @@ class TokenServiceTest {
         verify(refreshTokenDataPortOut).save(mockSession);
         verify(clientIdValidator).validateClientId(anyString());
         verify(scopeValidator).validateScope(anyString());
-        verify(clientAttestationValidator).validateClientAttestation(any(), any(), anyString());
         verify(dPoPValidator).validateDPoPProof(any(), any(), eq(false), any());
         verify(dPoPNonceService).provideAndSave(mockSession);
         verify(refreshTokenValidationHandler).processRefreshTokenRequest(any(), any(), anyString(), any());
+        verify(admissionControlValidator).validateAdmission();
         verify(tokenHandler).processRefreshTokenRequest(any(AuthSession.class), any(), anyString(), any(), any());
         verify(mockSession).setNextExpectedRequest(Requests.CREDENTIAL_REQUEST);
+        verify(applicationEventPublisher).publishEvent(any(AuthUsageRefreshEvent.class));
     }
 
     @Test
@@ -205,17 +268,22 @@ class TokenServiceTest {
         var refreshToken = request.getRefreshToken();
 
         // given - mock session
-        var mockSession = Mockito.mock(AuthSession.class);
+        var mockSession = mock(AuthSession.class);
         doReturn(mockSession).when(refreshTokenDataPortOut).loadByRefreshToken(refreshToken);
         doReturn(new Nonce(RandomUtil.randomString(), Duration.ofSeconds(30))).when(dPoPNonceService).provideAndSave(mockSession);
+        doReturn(new AccessTokenData(UUID.randomUUID(), TestAccessTokenIssuer.buildAccessToken(), "JWT", 60))
+            .when(tokenHandler).processRefreshTokenRequest(any(), any(), any(), any(), any());
         doReturn(new SeedCredential("seedCredential", "reference", "sub", Instant.now().plusSeconds(30)))
             .when(refreshTokenValidationHandler).processRefreshTokenRequest(any(), any(), anyString(), any());
+        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF))
+            .when(clientAttestationValidator).validateClientAttestation(any(), any(), any());
 
         // when
         tokenService.processRefreshTokenRequest(request);
 
         // then
-        verify(scopeValidator, Mockito.never()).validateScope(anyString());
+        verify(scopeValidator, never()).validateScope(anyString());
+        verify(applicationEventPublisher, never()).publishEvent(any());
     }
 
     @Test
@@ -229,7 +297,7 @@ class TokenServiceTest {
             .processRefreshTokenRequest(any(), any(), anyString(), any(), any());
 
         // given - mock session
-        var mockSession = Mockito.mock(AuthSession.class);
+        var mockSession = mock(AuthSession.class);
         doReturn(mockSession).when(refreshTokenDataPortOut).loadByRefreshToken(refreshToken);
         doReturn(new Nonce(RandomUtil.randomString(), Duration.ofSeconds(30))).when(dPoPNonceService).provideAndSave(mockSession);
         doReturn(new SeedCredential("seedCredential", "reference", "sub", Instant.now().plusSeconds(30)))
@@ -242,5 +310,6 @@ class TokenServiceTest {
         // then
         verify(refreshTokenDataPortOut).loadByRefreshToken(refreshToken);
         verify(refreshTokenDataPortOut).save(mockSession);
+        verify(applicationEventPublisher, never()).publishEvent(any());
     }
 }

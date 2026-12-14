@@ -18,7 +18,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.net.URI;
 import java.text.ParseException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -224,8 +223,6 @@ class AuthSessionDataPostgresAdapterTest extends IntegrationTest {
             TestUtils.generateAccessToken(),
             TestUtils.generateAuthorizationCode(),
             nowPlus60Seconds,
-            URI.create("http://bdr.de/pidp/dummy-status-list"),
-            10,
             ClientIds.validClientIdForSelfSigned().toString(),
             "CodeChallenge",
             "CodeChallengeMethod",
@@ -255,8 +252,6 @@ class AuthSessionDataPostgresAdapterTest extends IntegrationTest {
                 assertThat(authSession.getAuthorizationCode()).isEqualTo(originalAuthSession.getAuthorizationCode());
                 assertThat(authSession.getAuthorizationCodeExpirationTime()).isEqualTo(originalAuthSession.getAuthorizationCodeExpirationTime());
                 assertThat(authSession.getClientId()).isEqualTo(originalAuthSession.getClientId());
-                assertThat(authSession.getClientAttestationStatusListRefURI()).isEqualTo(originalAuthSession.getClientAttestationStatusListRefURI());
-                assertThat(authSession.getClientAttestationStatusListRefIndex()).isEqualTo(originalAuthSession.getClientAttestationStatusListRefIndex());
                 assertThat(authSession.getCodeChallenge()).isEqualTo(originalAuthSession.getCodeChallenge());
                 assertThat(authSession.getCodeChallengeMethod()).isEqualTo(originalAuthSession.getCodeChallengeMethod());
                 assertThat(authSession.getDpopNonce()).isEqualTo(originalAuthSession.getDpopNonce());
@@ -274,6 +269,63 @@ class AuthSessionDataPostgresAdapterTest extends IntegrationTest {
                 assertThat(authSession.getState()).isEqualTo(originalAuthSession.getState());
                 assertThat(authSession.getNextExpectedRequest()).isEqualTo(originalAuthSession.getNextExpectedRequest());
             });
+    }
+
+    @Test
+    @DisplayName("Verify authorization code can be marked as consumed")
+    void test016() {
+        var authorizationCode = TestUtils.generateAuthorizationCode();
+        var session = (AuthSession) sessionAdapter.init();
+        session.addGeneratedFinishAuthorizationProperties(authorizationCode, Instant.now().plusSeconds(30L));
+        sessionAdapter.save(session);
+
+        boolean consumed = sessionAdapter.markAuthorizationCodeAsConsumed(authorizationCode);
+
+        assertThat(consumed).isTrue();
+    }
+
+    @Test
+    @DisplayName("Verify already consumed authorization code cannot be consumed again")
+    void test017() {
+        var authorizationCode = TestUtils.generateAuthorizationCode();
+        var session = (AuthSession) sessionAdapter.init();
+        session.addGeneratedFinishAuthorizationProperties(authorizationCode, Instant.now().plusSeconds(30L));
+        sessionAdapter.save(session);
+
+        boolean firstConsumption = sessionAdapter.markAuthorizationCodeAsConsumed(authorizationCode);
+        boolean secondConsumption = sessionAdapter.markAuthorizationCodeAsConsumed(authorizationCode);
+
+        assertThat(firstConsumption).isTrue();
+        assertThat(secondConsumption).isFalse();
+    }
+
+    @Test
+    @DisplayName("Verify unknown authorization code cannot be consumed")
+    void test018() {
+        var authorizationCode = TestUtils.generateAuthorizationCode();
+
+        boolean consumed = sessionAdapter.markAuthorizationCodeAsConsumed(authorizationCode);
+
+        assertThat(consumed).isFalse();
+    }
+
+    @Test
+    @DisplayName("Verify save after mark does not reset authorization_code_consumed")
+    void test019() {
+        var authorizationCode = TestUtils.generateAuthorizationCode();
+        var session = (AuthSession) sessionAdapter.init();
+        session.addGeneratedFinishAuthorizationProperties(authorizationCode, Instant.now().plusSeconds(30L));
+        sessionAdapter.save(session);
+
+        assertThat(sessionAdapter.markAuthorizationCodeAsConsumed(authorizationCode)).isTrue();
+
+        // Simulate the finally-block save from TokenService — this must not reset the consumed flag
+        var reloaded = (AuthSession) sessionAdapter.loadByAuthorizationCode(authorizationCode);
+        reloaded.setNextExpectedRequest(Requests.CREDENTIAL_REQUEST);
+        sessionAdapter.save(reloaded);
+
+        // The flag must still be consumed — a second mark must fail
+        assertThat(sessionAdapter.markAuthorizationCodeAsConsumed(authorizationCode)).isFalse();
     }
 
 }

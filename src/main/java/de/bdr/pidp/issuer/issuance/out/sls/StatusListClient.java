@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.service.annotation.HttpExchange;
 import org.springframework.web.service.annotation.PostExchange;
 
+import java.time.Instant;
+
 @HttpExchange
 interface StatusListClient {
     String API_KEY_HEADER = "x-api-key";
@@ -18,6 +20,6 @@ interface StatusListClient {
     References createReferences(
         @RequestHeader(API_KEY_HEADER) String apiKey,
         @PathVariable String poolId,
-        @RequestParam("amount") int amount
-    );
+        @RequestParam("amount") int amount,
+        @RequestParam(value = "expiration") Instant expiration);
 }

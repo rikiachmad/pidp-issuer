@@ -59,6 +59,6 @@ class HSMSeedCredentialSignerAdapterTest {
     }
 
     private String expectedKeyID() {
-        return configuration.getSeedSigAliasHsm() + "/0";
+        return configuration.getPpIntSeedCredentialAuthCur();
     }
 }

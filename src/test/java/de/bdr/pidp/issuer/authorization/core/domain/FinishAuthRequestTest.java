@@ -37,7 +37,7 @@ class FinishAuthRequestTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"88", "a-b"})
+    @ValueSource(strings = {"123", "a-b"})
     void shouldThrowExceptionWhenIssuerStateIsInvalid(String issuerState) {
         Map<String, String> params = new HashMap<>(VALID_PARAMS);
         params.put("issuer_state", issuerState);

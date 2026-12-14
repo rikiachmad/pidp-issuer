@@ -19,6 +19,132 @@
             Release notes
         </p>
 
+        <div style="float:right;text-align:right;padding-top:12px">December 09, 2026</div>
+        <h2>1.41.0</h2>
+        <ul>
+            <li>Removes support for the JWT proof type in Credential Requests</li>
+            <li>Enables key rotation for the Access Token signing key</li>
+            <li>Supports revocation of all PID Credentials and, optionally, all associated PID Master Tokens</li>
+            <li>Introduces configurable admission control for new credential issuance flows</li>
+            <li>Changes the field type of <code>raw_eid_birth_date</code> to string in the MSO-mDoc format</li>
+            <li>Adds support for connection pooling for HSM operations</li>
+            <li>Updates the <a href="credential-claims">PID-Credential Claims</a> documentation to reflect the latest credential configuration</li>
+        </ul>
+
+        <div style="float:right;text-align:right;padding-top:12px">November 25, 2026</div>
+        <h2>1.40.0</h2>
+        <ul>
+            <li>
+                Client Attestation
+                <ul>
+                    <li>Verifies Client Attestation during the initial token request</li>
+                    <li>Verifies the expiration of <code>client_status</code></li>
+                    <li>Returns a fresh Client Attestation Challenge in the PAR response</li>
+                    <li>Use only the status reference at the token endpoint and replace the old one at each token request</li>
+                </ul>
+            </li>
+            <li>
+                Introduces the PID credential configuration <code>pid-mso-mdoc_4</code>
+                <ul>
+                    <li>Changes the display name for <code>resident_state</code> in the <code>eu.europa.ec.eudi.pid.1</code> namespace to "Region" for English and German locales</li>
+                    <li>Adds <code>age_over_13</code> to the <code>eu.europa.ec.eudi.pid.de.1</code> namespace</li>
+                    <li>Removes <code>also_known_as</code></li>
+                    <li>Updates the <code>issuing_authority</code> claim value to "Bundesministerium für Digitales und Staatsmodernisierung"</li>
+                    <li>Changes the PID display name to "Digitaler Ausweis" (German) and "Digital ID" (English)</li>
+                </ul>
+            </li>
+            <li>
+                Introduces the PID credential configuration <code>pid-sd-jwt_4</code>
+                <ul>
+                    <li>Changes the display name for <code>address.region</code> to "Region" for English and German locales</li>
+                    <li>Adds the subclaim <code>13</code> to the <code>age_equal_or_over</code> claim</li>
+                    <li>Removes <code>also_known_as</code></li>
+                    <li>Updates the <code>issuing_authority</code> claim value to "Bundesministerium für Digitales und Staatsmodernisierung"</li>
+                    <li>Changes the PID display name to "Digitaler Ausweis" (German) and "Digital ID" (English)</li>
+                </ul>
+            </li>
+            <li>Removes the <code>pid-mso-mdoc_3-beta</code> and <code>pid-sd-jwt_3-beta</code> credential configurations</li>
+            <li>Stops publishing unsigned Status Lists</li>
+            <li>Increases the authorization code timeout to 5 minutes</li>
+            <li>Restricts the maximum batch size to 10 (previously 42)</li>
+            <li>
+                Enables key rotation for:
+                <ul>
+                    <li>Refresh Token signing keys</li>
+                    <li>Seed Credential signing keys</li>
+                    <li>Seed Credential key wrapping keys</li>
+                </ul>
+            </li>
+        </ul>
+
+        <div style="float:right;text-align:right;padding-top:12px">November 11, 2026</div>
+        <h2>1.39.0</h2>
+        <ul>
+            <li>Limits the number of valid PMTs per eID to two and revokes the oldest PMT when this limit is exceeded</li>
+            <li>Decouples the validity of PMTs from the validity of eIDs</li>
+            <li>Improves error handling during Wallet Provider Status List synchronization</li>
+            <li>
+                Security Hardening
+                <ul>
+                    <li>Validates authorization for credential requests before the request body is decrypted and parsed</li>
+                    <li>Ensures that authorization codes are redeemed atomically for single-use only</li>
+                    <li>Ensures atomic consumption of c_nonce and challenge values to prevent multiple uses of the same value</li>
+                </ul>
+            </li>
+        </ul>
+
+        <div style="float:right;text-align:right;padding-top:12px">October 28, 2026</div>
+        <h2>1.38.0</h2>
+        <ul>
+            <li>Adds automatic rotation of request encryption keys</li>
+            <li>Adds support for bulk signing of SD-JWT via HSM</li>
+            <li>Adds support for the registration certificate in the issuer metadata</li>
+        </ul>
+
+        <div style="float:right;text-align:right;padding-top:12px">October 14, 2026</div>
+        <h2>1.37.0</h2>
+        <ul>
+            <li>Finalizes the <code>pid-sd-jwt_3</code> and <code>pid-mso-mdoc_3</code> credential configurations</li>
+            <li>Adds support for HSM failover</li>
+            <li>Adds support for bulk signing of MSO-mDoc via HSM</li>
+            <li>Sets <code>credential_signing_alg_values_supported</code> in the metadata to <code>-7</code> and <code>-9</code>, and the COSE Sign1 algorithm in the MSO-mDoc to <code>-7</code></li>
+            <li>Provides a list of supported wallet solutions</li>
+        </ul>
+
+        <div style="float:right;text-align:right;padding-top:12px">September 30, 2026</div>
+        <h2>1.36.0</h2>
+        <ul>
+            <li>Enforces the use of a challenge in the client attestation PoP</li>
+            <li>
+                Finalizes chain revocation
+                <ul>
+                    <li>Processes all identified revoked wallet instances and revokes all associated PMTs and PID credentials</li>
+                </ul>
+            </li>
+            <li>Sets the authorization code timeout to the standard-compliant value of 60 seconds</li>
+            <li>Restricts JWT signing algorithms to <code>ES256</code> only</li>
+            <li>Sets <code>credential_signing_alg_values_supported</code> in the metadata and the COSE Sign1 algorithm in the MSO-mDoc to the standard-compliant value <code>-9</code></li>
+            <li>Expects the status list entry for client attestation within <code>client_status</code> to follow ETSI TS 119 476-3 V0.0.9</li>
+        </ul>
+
+        <div style="float:right;text-align:right;padding-top:12px">September 16, 2026</div>
+        <h2>1.35.0</h2>
+        <ul>
+            <li>Enforces the presence of a Status List reference in Client Attestation</li>
+            <li>Enforces credential request and response encryption</li>
+            <li>Checks certificate revocation against CRLs for Client and Key Attestation</li>
+            <li>
+                Chain Revocation
+                <ul>
+                    <li>Introduces endpoints to trigger and restart synchronization of monitored Wallet Provider Status Lists</li>
+                    <li>Configures trust anchors for validating Status List Tokens</li>
+                    <li>Enables Status List synchronization to be processed in batches</li>
+                    <li>Identifies revoked Wallet Instances</li>
+                </ul>
+            </li>
+            <li>Distributes PID Status List Tokens via a CDN</li>
+        </ul>
+
         <div style="float:right;text-align:right;padding-top:12px">September 02, 2026</div>
         <h2>1.34.0</h2>
         <ul>

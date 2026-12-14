@@ -30,6 +30,9 @@ public interface CredentialIssuerMetadata extends JSONRepresentation {
     CredentialResponseEncryption credentialResponseEncryption();
 
     @Nullable
+    List<IssuerInfo> issuerInfo();
+
+    @Nullable
     BatchCredentialIssuance batchCredentialIssuance();
 
     /**
@@ -40,7 +43,7 @@ public interface CredentialIssuerMetadata extends JSONRepresentation {
     @Nullable
     List<Display> displays();
 
-    Map<CredentialConfigurationID, CredentialConfiguration> credentialConfigurationsSupported();
+    Map<CredentialConfigurationID, CredentialConfiguration<?>> credentialConfigurationsSupported();
 
 
     interface BatchCredentialIssuance extends JSONRepresentation {

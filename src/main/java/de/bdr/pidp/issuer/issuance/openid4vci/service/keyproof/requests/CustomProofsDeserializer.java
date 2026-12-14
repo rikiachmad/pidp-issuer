@@ -12,7 +12,9 @@ import tools.jackson.databind.exc.InvalidDefinitionException;
 import tools.jackson.databind.type.SimpleType;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 public class CustomProofsDeserializer extends ValueDeserializer<List<Proof>> {
     @Override
@@ -20,27 +22,30 @@ public class CustomProofsDeserializer extends ValueDeserializer<List<Proof>> {
         List<Proof> proofCollection = new ArrayList<>();
         JsonNode root = ctx.readTree(parser);
 
-        final JsonNode jwts;
-        final SupportedProofTypes proofType;
-        if (root.has("jwt")) {
-            jwts = root.get("jwt");
-            proofType = SupportedProofTypes.JWT;
-        } else if (root.has("attestation")) {
-            jwts = root.get("attestation");
-            proofType = SupportedProofTypes.ATTESTATION;
-        } else {
+        Iterator<Map.Entry<String, JsonNode>> fields = root.properties().iterator();
+        if (!fields.hasNext()) {
             throw InvalidDefinitionException.from(parser, "proof_type is empty or invalid", SimpleType.constructUnsafe(Proof.class));
         }
-        if (jwts.isArray()) {
-            for (JsonNode jwt : jwts) {
-                Proof p = switch (proofType) {
-                    case JWT -> new JwtProof(jwt.asString(), JwtProofType.INSTANCE);
-                    case ATTESTATION -> new AttestationProof(jwt.asString(), AttestationProofType.INSTANCE);
-                };
-                proofCollection.add(p);
-            }
-        } else {
+        Map.Entry<String, JsonNode> entry = fields.next();
+        if (fields.hasNext()) {
+            throw InvalidDefinitionException.from(parser, "proof_type is empty or invalid", SimpleType.constructUnsafe(Proof.class));
+        }
+
+        String proofTypeKey = entry.getKey();
+        JsonNode proofsNode = entry.getValue();
+
+        if (!proofsNode.isArray()) {
             throw InvalidDefinitionException.from(parser, "proof_type value needs to be an array", SimpleType.constructUnsafe(Proof.class));
+        }
+
+        for (JsonNode proofNode : proofsNode) {
+            String proofValue = proofNode.asString();
+            try {
+                Proof proof = ProofFactory.create(proofTypeKey, proofValue);
+                proofCollection.add(proof);
+            } catch (IllegalArgumentException e) {
+                throw new ProofParseException("Binding key proof could not be parsed", e);
+            }
         }
         return proofCollection;
     }

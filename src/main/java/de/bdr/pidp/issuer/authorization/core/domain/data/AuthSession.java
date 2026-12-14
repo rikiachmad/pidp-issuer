@@ -7,13 +7,11 @@ package de.bdr.pidp.issuer.authorization.core.domain.data;
 import de.bdr.pidp.issuer.authorization.core.domain.Requests;
 import de.bdr.pidp.issuer.authorization.core.domain.SeedCredential;
 import de.bdr.pidp.issuer.base.Nonce;
-import de.bdr.pidp.issuer.base.jwt.StatusListRef;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
-import java.net.URI;
 import java.time.Instant;
 
 @Getter
@@ -28,8 +26,6 @@ public final class AuthSession implements ParAuthSession, AuthorizeAuthSession, 
     private @Nullable String accessTokenID;
     private @Nullable String authorizationCode;
     private @Nullable Instant authorizationCodeExpirationTime;
-    private @Nullable URI clientAttestationStatusListRefURI;
-    private @Nullable Integer clientAttestationStatusListRefIndex;
     private @Nullable String clientId;
     private @Nullable String codeChallenge;
     private @Nullable String codeChallengeMethod;
@@ -50,25 +46,13 @@ public final class AuthSession implements ParAuthSession, AuthorizeAuthSession, 
     private @Nullable Requests nextExpectedRequest;
 
     @Override
-    public @Nullable StatusListRef getClientAttestationStatusListRef() {
-        if (clientAttestationStatusListRefURI != null && clientAttestationStatusListRefIndex != null) {
-            return new StatusListRef(clientAttestationStatusListRefURI, clientAttestationStatusListRefIndex);
-        }
-        return null;
-    }
-
-    @Override
-    public void addValidatedRequestParams(String codeChallenge, String codeChallengeMethod, String clientId, String redirectUri, String scope, @Nullable StatusListRef clientAttestationStatusListRef, @Nullable String state) {
+    public void addValidatedRequestParams(String codeChallenge, String codeChallengeMethod, String clientId, String redirectUri, String scope, @Nullable String state) {
         this.codeChallenge = codeChallenge;
         this.codeChallengeMethod = codeChallengeMethod;
         this.clientId = clientId;
         this.redirectUri = redirectUri;
         this.scope = scope;
         this.state = state;
-        if (clientAttestationStatusListRef != null) {
-            this.clientAttestationStatusListRefURI = clientAttestationStatusListRef.uri();
-            this.clientAttestationStatusListRefIndex = clientAttestationStatusListRef.index();
-        }
     }
 
     @Override

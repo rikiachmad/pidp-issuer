@@ -6,10 +6,8 @@ package de.bdr.pidp.issuer.issuance.openid4vci.service;
 
 import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jwt.proc.BadJWTException;
-import com.nimbusds.oauth2.sdk.Scope;
 import de.bdr.pidp.issuer.authorization.config.MetaTestData;
 import de.bdr.pidp.issuer.base.constants.AccessTokenClaims;
-import de.bdr.pidp.issuer.base.jwt.InsufficientScopeException;
 import de.bdr.pidp.issuer.issuance.config.IssuanceTestMetadata;
 import de.bdr.pidp.issuer.testdata.TestAccessTokenIssuer;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +22,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AccessTokenClaimsVerifierTest {
     private final int maxClockSkew = 30;
-    private final Scope scope = new Scope("pid");
     private final Base64URL jkt = Base64URL.encode("Ja nee");
     private final AccessTokenClaimsVerifier verifier = new AccessTokenClaimsVerifier(
         MetaTestData.AUTH_METADATA.getIssuer(),
@@ -36,8 +33,7 @@ class AccessTokenClaimsVerifierTest {
     @BeforeEach
     void setUp() {
         context = new AccessTokenSecurityContext(
-            IssuanceTestMetadata.ISSUANCE_METADATA.credentialIssuer(),
-            scope
+            IssuanceTestMetadata.ISSUANCE_METADATA.credentialIssuer()
         );
     }
 
@@ -285,17 +281,6 @@ class AccessTokenClaimsVerifierTest {
         assertThatThrownBy(() -> verifier.verify(claims, context))
             .isInstanceOf(BadJWTException.class)
             .hasMessage("Missing JWT scope (scope) claim");
-    }
-
-    @Test
-    void invalidScope() {
-        var claims = TestAccessTokenIssuer.defaultClaims(jkt)
-            .claim(AccessTokenClaims.SCOPE, "invalid")
-            .build();
-
-        assertThatThrownBy(() -> verifier.verify(claims, context))
-            .isInstanceOf(InsufficientScopeException.class)
-            .hasMessage("JWT scope is insufficient");
     }
 
     @Test

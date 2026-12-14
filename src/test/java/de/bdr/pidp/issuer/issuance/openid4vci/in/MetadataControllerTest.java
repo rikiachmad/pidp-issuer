@@ -62,8 +62,8 @@ class MetadataControllerTest {
     private ReadOnlyAuthMetadata metadata = MetaTestData.AUTH_METADATA;
     @Mock
     private MetadataService metadataService;
-    @Mock
-    private MetadataSigner metadataSigner;
+    @Spy
+    private MetadataSigner metadataSigner = new MetadataSigner(fileResourceHelper, metadataConfig, credentialMetadata);
 
     @InjectMocks
     private MetadataController metadataController;
@@ -110,10 +110,6 @@ class MetadataControllerTest {
 
     @Test
     void getCredentialMetadataJwt() throws ParseException, KeyStoreException, JOSEException {
-        var tmpMetadataSigner = new MetadataSigner(fileResourceHelper, metadataConfig);
-        when(metadataSigner.getSignerKey()).thenReturn(tmpMetadataSigner.getSignerKey());
-        when(metadataSigner.getSigner()).thenReturn(tmpMetadataSigner.getSigner());
-        when(metadataSigner.getAccessCertificate()).thenReturn(tmpMetadataSigner.getAccessCertificate());
         var response = metadataController.getCredentialIssuerMetadataJWT();
         assertThat(response).isNotNull();
         SignedJWT jwt = SignedJWT.parse(response);

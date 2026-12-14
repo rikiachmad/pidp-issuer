@@ -13,9 +13,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import de.bdr.pidp.issuer.base.FileResourceHelper;
 import de.bdr.pidp.issuer.identification.config.IdentificationConfiguration;
-import de.bdr.pidp.issuer.base.crypto.KeyID;
 import de.bdr.pidp.issuer.identification.port.out.EncryptionKeyPortOut;
-import de.bdr.pidp.issuer.base.KeyNotFoundException;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -40,13 +38,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atMost;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-@SpringBootTest(properties = {"pidi.identification.create-seed-credential=true","hsm.enabled=false"})
+@SpringBootTest(properties = {"hsm.enabled=false"})
 class SeedCredentialServiceITest {
 
     @Autowired
@@ -54,9 +53,6 @@ class SeedCredentialServiceITest {
 
     @Autowired
     private FileResourceHelper fileResourceHelper;
-
-    @Autowired
-    private SeedCredentialKeyOperator seedCredentialKeyOperator;
 
     @Autowired
     private IdentificationConfiguration identificationConfiguration;
@@ -95,26 +91,16 @@ class SeedCredentialServiceITest {
 
     @Test
     void encryptionKeyCached() {
+        clearInvocations(encKeyProvider);
         var seedCredentialData1 = service.createSeedCredential(TEST_IDENTITY_DATA);
         var seedCredentialData2 = service.createSeedCredential(TEST_IDENTITY_DATA);
 
         var _ = service.verifySeedCredentialAndGetData(seedCredentialData1.seedCredential());
         var _ = service.verifySeedCredentialAndGetData(seedCredentialData2.seedCredential());
 
-        verify(encKeyProvider, times(2)).getLatestVersion(any());
-        verify(encKeyProvider, atMost(1)).fetchEncryptionKey(any());
+        verify(encKeyProvider, never()).getLatestVersion(any());
+        verify(encKeyProvider, never()).fetchEncryptionKey(any());
         verify(encKeyProvider, atMost(1)).fetchEncryptionKeySet(any());
-    }
-
-    @Test
-    void incorrectAliasShouldResultInAnException() {
-        var seedEncAlias = identificationConfiguration.getSeedEncAlias();
-        try {
-            ReflectionTestUtils.setField(seedCredentialKeyOperator, "seedEncAlias", new KeyID("false_" + seedEncAlias));
-            assertThatThrownBy(() -> service.createSeedCredential(TEST_IDENTITY_DATA)).isInstanceOf(KeyNotFoundException.class);
-        } finally {
-            ReflectionTestUtils.setField(seedCredentialKeyOperator, "seedEncAlias", new KeyID(seedEncAlias));
-        }
     }
 
     @Test

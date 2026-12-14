@@ -10,7 +10,6 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.util.Base64URL;
-import com.nimbusds.jose.util.X509CertUtils;
 import com.nimbusds.oauth2.sdk.dpop.JWKThumbprintConfirmation;
 import de.bdr.pidp.issuer.authorization.core.AuthorizationConfiguration;
 import de.bdr.pidp.issuer.authorization.core.domain.SeedCredential;
@@ -49,8 +48,9 @@ class RefreshTokenIssuerHSMTest {
         var token = tokenIssuer.buildRefreshToken("cl", "sc",  Base64URL.encode("DPoPjkt"), new SeedCredential("Mein Schatz", "seed_ref", "seed_sub", seedExp));
 
         // then
-        var rawCert = hsmSigningAuthorization.getCertificate(VersionedKeyID.parse(token.getHeader().getKeyID()));
-        var cert = X509CertUtils.parse(rawCert);
+        var cert = hsmSigningAuthorization.getX509Certificate(VersionedKeyID.parse(token.getHeader().getKeyID()));
+        var certExp = cert.getNotAfter().toInstant();
+        var exp = seedExp.isBefore(certExp) ? seedExp : certExp;
         var key = ECKey.parse(cert);
         var verifier = new ECDSAVerifier(key);
 
@@ -59,7 +59,7 @@ class RefreshTokenIssuerHSMTest {
         var header = token.getHeader();
         assertThat(header.getAlgorithm()).isEqualTo(JWSAlgorithm.ES384);
         assertThat(header.getType()).isEqualTo(new JOSEObjectType("rt+jwt"));
-        assertThat(header.getKeyID()).isEqualTo(configuration.getRtSigAliasHsm() + "/0");
+        assertThat(header.getKeyID()).isEqualTo(configuration.getPpIntRefreshTokenAuthCur());
         var claims = token.getJWTClaimsSet();
         assertThat(claims.getIssuer()).isEqualTo(configuration.getCredentialIssuerIdentifier());
         assertThat(claims.getSubject()).isEqualTo("seed_sub");
@@ -73,16 +73,19 @@ class RefreshTokenIssuerHSMTest {
             assertThat(cnf).isNotNull().extracting(JWKThumbprintConfirmation::getValue).isEqualTo(Base64URL.encode("DPoPjkt"));
         });
         assertThat(claims.getAudience()).hasSize(1).containsExactly(configuration.getCredentialIssuerIdentifier());
-        assertThat(claims.getExpirationTime().toInstant()).isCloseTo(seedExp, new TemporalUnitLessThanOffset(1, ChronoUnit.SECONDS));
+        assertThat(claims.getExpirationTime().toInstant()).isCloseTo(exp, new TemporalUnitLessThanOffset(1, ChronoUnit.SECONDS));
         assertThat(claims.getStringClaim("https://pid-provider.bundesdruckerei.de/seed_credential")).isEqualTo("Mein Schatz");
     }
 
     @Test
     void expLimitedByMaxLifetime() throws ParseException {
         // when
-        var exp = Instant.now().plus(configuration.getRefreshTokenMaxLifetime());
-        var seedExp = exp.plus(5, ChronoUnit.DAYS);
+        var tokenExp = Instant.now().plus(configuration.getRefreshTokenMaxLifetime());
+        var seedExp = tokenExp.plus(5, ChronoUnit.DAYS);
         var token = tokenIssuer.buildRefreshToken("cl", "sc",  Base64URL.encode("DPoPjkt"), new SeedCredential("Mein Schatz", "seed_ref", "seed_sub", seedExp));
+        var cert = hsmSigningAuthorization.getX509Certificate(VersionedKeyID.parse(token.getHeader().getKeyID()));
+        var certExp = cert.getNotAfter().toInstant();
+        var exp = tokenExp.isBefore(certExp) ? tokenExp : certExp;
 
         // then
         var claims = token.getJWTClaimsSet();

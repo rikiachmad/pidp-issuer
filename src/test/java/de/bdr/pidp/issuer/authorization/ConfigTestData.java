@@ -20,15 +20,20 @@ public class ConfigTestData {
         AUTH_CONFIG.setProcessRealData(false);
         AUTH_CONFIG.setChallengeEnabled(true);
         AUTH_CONFIG.setAccessTokenLifetime(Duration.ofSeconds(60));
-        AUTH_CONFIG.setAuthorizationCodeLifetime(Duration.ofSeconds(60));
+        AUTH_CONFIG.setAuthorizationCodeLifetime(Duration.ofSeconds(300));
         AUTH_CONFIG.setRequestUriLifetime(Duration.ofSeconds(60));
         AUTH_CONFIG.setPopNonceLifetime(Duration.ofSeconds(60));
         AUTH_CONFIG.setProofTimeTolerance(Duration.ofSeconds(60));
         AUTH_CONFIG.setProofValidity(Duration.ofSeconds(60));
+        AUTH_CONFIG.setMinClientStatusLifetime(Duration.ofDays(14));
         AUTH_CONFIG.setSessionExpirationTime(Duration.ofMinutes(60));
+        AUTH_CONFIG.setAtSigKeyRefreshInterval(Duration.ofMinutes(10));
         AUTH_CONFIG.setKeyStorageTypes(new String[]{"iso_18045_high", "iso_18045_moderate", "iso_18045_enhanced-basic"});
         AUTH_CONFIG.setUserAuthenticationTypes(new String[]{"iso_18045_high", "iso_18045_moderate", "iso_18045_basic"});
         AUTH_CONFIG.setAtSigAlias("pp_at_auth_local");
+        var kms = new AuthorizationConfiguration.KMS();
+        kms.setTransitPath("transit");
+        AUTH_CONFIG.setKms(kms);
         try {
             AUTH_CONFIG.setBaseUrl(URI.create(TestConfig.pidiBaseUrl()).toURL());
         } catch (MalformedURLException e) {

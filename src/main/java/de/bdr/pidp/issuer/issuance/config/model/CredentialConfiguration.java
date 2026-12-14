@@ -4,6 +4,7 @@
  */
 package de.bdr.pidp.issuer.issuance.config.model;
 
+import COSE.AlgorithmID;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.oauth2.sdk.Scope;
 import de.bdr.pidp.issuer.base.JSONRepresentation;
@@ -14,14 +15,14 @@ import java.util.List;
 import java.util.Map;
 
 @NullMarked
-public interface CredentialConfiguration extends JSONRepresentation {
+public interface CredentialConfiguration<T> extends JSONRepresentation {
     String format();
 
     @Nullable
     Scope scope();
 
     @Nullable
-    List<JWSAlgorithm> credentialSigningAlgValuesSupported();
+    List<T> credentialSigningAlgValuesSupported();
 
     @Nullable
     List<CryptographicBindingMethod> cryptographicBindingMethodsSupported();
@@ -32,11 +33,11 @@ public interface CredentialConfiguration extends JSONRepresentation {
     @Nullable
     CredentialMetadata credentialMetadata();
 
-    interface SdJwt extends CredentialConfiguration {
+    interface SdJwt extends CredentialConfiguration<JWSAlgorithm> {
         String vct();
     }
 
-    interface Mdoc extends CredentialConfiguration {
+    interface Mdoc extends CredentialConfiguration<AlgorithmID> {
         String doctype();
     }
 }

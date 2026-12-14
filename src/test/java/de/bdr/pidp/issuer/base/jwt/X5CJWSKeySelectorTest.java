@@ -17,8 +17,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.security.cert.CertPathValidatorException;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,9 +30,21 @@ import static org.mockito.Mockito.mock;
 
 @NullMarked
 class X5CJWSKeySelectorTest {
+    private final String clientNoCrlCheck = UUID.randomUUID().toString();
+    private final Set<String> noCrlCheck = Set.of(clientNoCrlCheck);
 
-    private final X5CJWSKeySelector<X509SecurityContext> keySelector = new X5CJWSKeySelector<>(Set.of(JWSAlgorithm.RS256), true);
-    private final X509SecurityContext context = () -> TestUtils.CLIENT_ATTESTATION_TRUST_ANCHOR_SELF_SIGNED;
+    private final X5CJWSKeySelector<ClientIdAndX509SecurityContext> keySelector = new X5CJWSKeySelector<>(Set.of(JWSAlgorithm.RS256), true, noCrlCheck);
+    private final ClientIdAndX509SecurityContext context = new ClientIdAndX509SecurityContext() {
+        @Override
+        public String getClientId() {
+            return clientNoCrlCheck;
+        }
+
+        @Override
+        public Set<X509Certificate> getTrustAnchorCertificates() {
+            return TestUtils.CLIENT_ATTESTATION_TRUST_ANCHOR_SELF_SIGNED;
+        }
+    };
 
     @Test
     void success() throws KeySourceException {
@@ -64,7 +78,7 @@ class X5CJWSKeySelectorTest {
     void unknownCert() throws CertPathValidatorException, CertificateException {
         var x509Validator = mock(X509Validator.class);
         ReflectionTestUtils.setField(keySelector, "x509Validator", x509Validator);
-        doThrow(new CertPathValidatorException()).when(x509Validator).validate(any(), any());
+        doThrow(new CertPathValidatorException()).when(x509Validator).validate(any(), any(), any());
 
         var header = buildJWSHeader(JWSAlgorithm.RS256, TestUtils.CLIENT_CERTIFICATE_SELF_SIGNED_B64);
 

@@ -17,16 +17,26 @@ import de.bdr.pidp.issuer.base.crypto.KeyID;
 import de.bdr.pidp.issuer.base.crypto.VersionedKeyID;
 import de.bdr.pidp.issuer.base.jwk.JWKUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.vault.client.VaultClientResponseException;
 import org.springframework.vault.core.VaultTemplate;
+import org.springframework.vault.support.VaultResponse;
 import org.springframework.vault.support.VaultTransitKey;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
 @Service
 public class KMSAccessTokenSigningAdapter implements AccessTokenSigningPortOut {
+    // uses new signing key version only after it is at least poll interval + 2 * poll interval (as grace period) old
+    private static final int POLLING_INTERVAL_MULTIPLIER = 3;
+    private static final String KEY_PROPERTY_CREATION_TIME = "creation_time";
+    private static final String KEY_PROPERTY_PUBLIC_KEY = "public_key";
 
+    private final Duration minSigningKeyAge;
     private final VaultTemplate vaultTemplate;
     private final String transitPath;
     private final JsonMapper jsonMapper = new JsonMapper();
@@ -34,27 +44,52 @@ public class KMSAccessTokenSigningAdapter implements AccessTokenSigningPortOut {
     public KMSAccessTokenSigningAdapter(VaultTemplate vaultTemplate, AuthorizationConfiguration config) {
         this.vaultTemplate = vaultTemplate;
         this.transitPath = config.getKms().getTransitPath();
+        this.minSigningKeyAge = config.getAtSigKeyRefreshInterval().multipliedBy(POLLING_INTERVAL_MULTIPLIER);
     }
 
     @Override
-    public KeyAttributes getLatestVersionKeyAttributes(KeyID kid) {
-        var key = vaultTemplate.opsForTransit(transitPath).getKey(kid.value());
+    public KeyAttributes getSigningKeyAttributes(KeyID kid) {
+        VaultTransitKey key = vaultTemplate.opsForTransit(transitPath).getKey(kid.value());
         if (key == null) {
             throw new KeyNotFoundException("Key by the given keyID not found");
         }
-        var vKid = new VersionedKeyID(kid, key.getLatestVersion());
+        var keyVersion = selectSigningKeyVersion(key);
+        var vKid = new VersionedKeyID(kid, keyVersion);
         var alg = matchJWSAlgorithm(key);
 
         return new KeyAttributes(vKid, alg);
     }
 
+    private int selectSigningKeyVersion(VaultTransitKey key) {
+        var acceptableKeyCreationTime = Instant.now().minus(minSigningKeyAge);
+        int oldestFound = key.getLatestVersion();
+        int minVersion = Math.max(key.getMinEncryptionVersion(), key.getMinDecryptionVersion());
+        for (int i = key.getLatestVersion(); i >= minVersion; i--) {
+            var current = key.getKeys().get(Integer.toString(i));
+            if (current == null) {
+                continue;
+            }
+            if (extractKeyCreationTime(current).isBefore(acceptableKeyCreationTime)) {
+                return i;
+            }
+            oldestFound = i;
+        }
+        return oldestFound;
+    }
+
     @Override
-    public Base64URL sign(KeyID keyID, byte[] hash) {
-        var path = "%s/sign/%s".formatted(transitPath, keyID.value());
-        var response = vaultTemplate.write(path, Map.of(
-            "input", Base64.encode(hash).toString(),
-            "marshaling_algorithm", "jws"
-        ));
+    public Base64URL sign(VersionedKeyID keyID, byte[] hash) {
+        var path = "%s/sign/%s".formatted(transitPath, keyID.keyID().value());
+        VaultResponse response;
+        try {
+            response = vaultTemplate.write(path, Map.of(
+                "input", Base64.encode(hash).toString(),
+                "marshaling_algorithm", "jws",
+                "key_version", keyID.version()
+            ));
+        } catch (VaultClientResponseException e) {
+            throw new KMSKeyException("Signature creation failed, KMS returned error", e);
+        }
         if (response == null || response.getData() == null || !(response.getData().get("signature") instanceof String signature)) {
             throw new KMSKeyException("Signature creation failed, empty response");
         }
@@ -73,8 +108,7 @@ public class KMSAccessTokenSigningAdapter implements AccessTokenSigningPortOut {
             throw new KeyNotFoundException("Key by the given keyID not found");
         }
         return key.getKeys().entrySet().stream().map(entry -> {
-            var val = jsonMapper.writeValueAsString(entry.getValue());
-            var pub = jsonMapper.readTree(val).get("public_key").asString();
+            var pub = extractKeyProperty(entry.getValue(), KEY_PROPERTY_PUBLIC_KEY);
             try {
                 var jwk = JWK.parseFromPEMEncodedObjects(pub);
                 var kid = new VersionedKeyID(keyID, Integer.parseInt(entry.getKey())).toString();
@@ -83,6 +117,14 @@ public class KMSAccessTokenSigningAdapter implements AccessTokenSigningPortOut {
                 throw new KMSKeyException("Could not get public key", e);
             }
         }).toList();
+    }
+
+    private String extractKeyProperty(Object key, String field) {
+        return jsonMapper.valueToTree(key).get(field).asString();
+    }
+
+    private Instant extractKeyCreationTime(Object key) {
+        return OffsetDateTime.parse(extractKeyProperty(key, KEY_PROPERTY_CREATION_TIME)).toInstant();
     }
 
     private JWSAlgorithm matchJWSAlgorithm(VaultTransitKey key) {

@@ -4,11 +4,12 @@
  */
 package de.bdr.pidp.issuer.issuance.config.model;
 
+import COSE.AlgorithmID;
 import com.nimbusds.jose.Algorithm;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.oauth2.sdk.Scope;
 import com.nimbusds.oauth2.sdk.util.OrderedJSONObject;
-import de.bdr.pidp.issuer.base.JSONRepresentation;
+import com.upokecenter.cbor.CBORObject;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
@@ -24,15 +25,12 @@ import java.util.Map;
 @Data
 @Accessors(fluent = true)
 @NullMarked
-public abstract class CredentialConfigurationImpl implements CredentialConfiguration {
+public abstract class CredentialConfigurationImpl<T> implements CredentialConfiguration<T> {
 
     private final String format;
 
     @Nullable
     private Scope scope;
-
-    @Nullable
-    private List<JWSAlgorithm> credentialSigningAlgValuesSupported;
 
     @Setter(AccessLevel.PRIVATE)
     @Nullable
@@ -45,7 +43,11 @@ public abstract class CredentialConfigurationImpl implements CredentialConfigura
     @Nullable
     private CredentialMetadata credentialMetadata;
 
+    public abstract void credentialSigningAlgValuesSupported(@Nullable List<T> algs);
+
     protected abstract JSONObject getFormatSpecificJSONElements();
+
+    protected abstract JSONObject getFormatSpecificCredentialSigningAlgValuesSupported();
 
     @Override
     public JSONObject toJSONObject() {
@@ -59,10 +61,7 @@ public abstract class CredentialConfigurationImpl implements CredentialConfigura
             o.put("scope", scope.toString());
         }
 
-        if (credentialSigningAlgValuesSupported != null) {
-            var signingAlgs = credentialSigningAlgValuesSupported.stream().map(Algorithm::getName).toList();
-            o.put("credential_signing_alg_values_supported", signingAlgs);
-        }
+        o.merge(getFormatSpecificCredentialSigningAlgValuesSupported());
 
         if (cryptographicBindingMethodsSupported != null && proofTypesSupported != null) {
             var bindingMethods = cryptographicBindingMethodsSupported.stream().map(CryptographicBindingMethod::getName).toList();
@@ -89,9 +88,12 @@ public abstract class CredentialConfigurationImpl implements CredentialConfigura
     }
 
     @Getter
-    public static class SdJwt extends CredentialConfigurationImpl implements CredentialConfiguration.SdJwt {
+    public static class SdJwt extends CredentialConfigurationImpl<JWSAlgorithm> implements CredentialConfiguration.SdJwt {
 
         private final String vct;
+
+        @Nullable
+        private List<JWSAlgorithm> credentialSigningAlgValuesSupported;
 
         public SdJwt(String format, String vct) {
             super(format);
@@ -99,19 +101,52 @@ public abstract class CredentialConfigurationImpl implements CredentialConfigura
         }
 
         @Override
+        public void credentialSigningAlgValuesSupported(@Nullable List<JWSAlgorithm> algs) {
+            this.credentialSigningAlgValuesSupported = algs;
+        }
+
+        @Override
         protected JSONObject getFormatSpecificJSONElements() {
             return new JSONObject().appendField("vct", vct);
+        }
+
+        @Override
+        protected JSONObject getFormatSpecificCredentialSigningAlgValuesSupported() {
+            var o = new JSONObject();
+            if (credentialSigningAlgValuesSupported != null) {
+                var signingAlgs = credentialSigningAlgValuesSupported.stream().map(Algorithm::getName).toList();
+                o.put("credential_signing_alg_values_supported", signingAlgs);
+            }
+            return o;
         }
     }
 
     @Getter
-    public static class Mdoc extends CredentialConfigurationImpl implements CredentialConfiguration.Mdoc {
+    public static class Mdoc extends CredentialConfigurationImpl<AlgorithmID> implements CredentialConfiguration.Mdoc {
 
         private final String doctype;
+
+        @Nullable
+        private List<AlgorithmID> credentialSigningAlgValuesSupported;
 
         public Mdoc(String format, String doctype) {
             super(format);
             this.doctype = doctype;
+        }
+
+        @Override
+        public void credentialSigningAlgValuesSupported(@Nullable List<AlgorithmID> algs) {
+            credentialSigningAlgValuesSupported = algs;
+        }
+
+        @Override
+        protected JSONObject getFormatSpecificCredentialSigningAlgValuesSupported() {
+            var o = new JSONObject();
+            if (credentialSigningAlgValuesSupported != null) {
+                var signingAlgs = credentialSigningAlgValuesSupported.stream().map(AlgorithmID::AsCBOR).map(CBORObject::AsInt32).toList();
+                o.put("credential_signing_alg_values_supported", signingAlgs);
+            }
+            return o;
         }
 
         @Override

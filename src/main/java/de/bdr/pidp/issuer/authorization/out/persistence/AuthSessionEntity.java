@@ -15,7 +15,6 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.net.URI;
 import java.time.Instant;
 
 @Setter
@@ -30,10 +29,7 @@ public class AuthSessionEntity {
     private String accessTokenID;
     private String authorizationCode;
     private Instant authorizationCodeExpirationTime;
-    @Column(name = "client_attestation_status_list_ref_uri")
-    private URI clientAttestationStatusListRefURI;
-    @Column(name = "client_attestation_status_list_ref_index")
-    private Integer clientAttestationStatusListRefIndex;
+    private boolean authorizationCodeConsumed;
     private String clientId;
     private String codeChallenge;
     private String codeChallengeMethod;

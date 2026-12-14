@@ -17,7 +17,7 @@ import static de.bdr.pidp.issuer.testdata.PidTestData.TEST_IDENTITY_DATA;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-//@SpringBootTest(properties = {"pidi.identification.create-seed-credential=true","hsm.enabled=false"})
+//@SpringBootTest(properties = {"hsm.enabled=false"})
 @ComponentScan("de.bdr.pidp.issuer.identification")
 class IdentificationDataPortInTest extends IntegrationTest {
 

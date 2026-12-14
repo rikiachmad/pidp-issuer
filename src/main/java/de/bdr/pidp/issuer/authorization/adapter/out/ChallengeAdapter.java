@@ -41,11 +41,7 @@ public class ChallengeAdapter implements ChallengePortOut, ChallengeHousekeeping
     @Transactional
     @Override
     public Optional<Nonce> findAndDeleteByChallenge(String value) {
-        return challengeRepository.findFirstByChallenge(value)
-                .map(e -> {
-                    challengeRepository.delete(e);
-                    return e;
-                })
+        return challengeRepository.deleteAndReturnByChallenge(value)
                 .map(this::map);
     }
 

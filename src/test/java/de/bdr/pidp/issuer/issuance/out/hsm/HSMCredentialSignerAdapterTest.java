@@ -20,6 +20,7 @@ import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.security.interfaces.ECPublicKey;
 import java.time.Instant;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,6 +42,23 @@ class HSMCredentialSignerAdapterTest {
         signature.initVerify(leafCert);
         signature.update(value.getBytes());
         assertThat(signature.verify(derSig)).isTrue();
+    }
+
+    @Test
+    void bulkSign() throws NoSuchAlgorithmException, InvalidKeyException, SignatureException, JOSEException {
+        var leafCert = subject.getCertificateChain().getFirst();
+        Signature signature = Signature.getInstance("SHA256WithECDSA");
+        signature.initVerify(leafCert);
+
+        var values = List.of("OneTestValue", "OtherTestValue");
+
+        var sigs = subject.bulkSign(values.stream().map(String::getBytes).toList());
+        for (int i = 0; i < values.size(); i++) {
+            var derSig = ECDSA.transcodeSignatureToDER(sigs.get(i));
+
+            signature.update(values.get(i).getBytes());
+            assertThat(signature.verify(derSig)).isTrue();
+        }
     }
 
     @Test

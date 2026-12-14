@@ -21,14 +21,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
 
 @NullMarked
 @Service
 @Slf4j
 public class CredentialCreationService {
+    static final String PID_ISSUED_MSG = "A PID is issued.";
 
     private final StatusListAdapter statusListAdapter;
     private final Map<CredentialConfigurationID, CredentialCreator> credentialCreators;
@@ -47,14 +48,6 @@ public class CredentialCreationService {
     }
 
     public List<String> buildCredentials(List<JWK> holderBindingKeys, IdentityData identityData, CredentialConfigurationID credentialConfigurationID, String refreshTokenID) {
-        var references = statusListAdapter.acquireFreeIndices(holderBindingKeys.size());
-        var pidIdentityData = PIDIdentityData.fromIdentityData(identityData);
-        var credentialCreator = getCredentialCreator(credentialConfigurationID);
-
-        if (references.size() < holderBindingKeys.size()) {
-            log.warn("Got less status references from status-list service than requested");
-        }
-
         var validFrom =
             switch (credentialConfigurationID) {
                 case SD_JWT_V1, MSO_MDOC_V1 -> Instant.now().truncatedTo(ChronoUnit.DAYS);
@@ -63,18 +56,34 @@ public class CredentialCreationService {
         var validUntil = validFrom.plus(lifetime);
         var validity = new CredentialCreator.Validity(validFrom, validUntil);
 
-        int nrCredentials = Math.min(references.size(), holderBindingKeys.size());
-        List<String> credentials = IntStream
-            .range(0, nrCredentials)
-            .mapToObj(i -> credentialCreator.create(pidIdentityData, holderBindingKeys.get(i), references.get(i), validity))
-            .toList();
+        var references = statusListAdapter.acquireFreeIndices(holderBindingKeys.size(), validUntil);
+        var pidIdentityData = PIDIdentityData.fromIdentityData(identityData);
+        var credentialCreator = getCredentialCreator(credentialConfigurationID);
 
-        List<StatusListRef> statusLists = IntStream
-            .range(0, nrCredentials)
-            .mapToObj(i -> new StatusListRef(references.get(i).uri(), references.get(i).index()))
-            .toList();
+        if (references.size() < holderBindingKeys.size()) {
+            log.warn("Got less status references from status-list service than requested");
+        }
+
+        int nrCredentials = Math.min(references.size(), holderBindingKeys.size());
+        final List<String> credentials;
+        final List<StatusListRef> statusLists;
+        if (nrCredentials == 1) {
+            credentials = List.of(credentialCreator.create(pidIdentityData, holderBindingKeys.getFirst(), references.getFirst(), validity));
+            statusLists = List.of(new StatusListRef(references.getFirst().uri(), references.getFirst().index()));
+        } else {
+            var pidSigningKeysAndStatusReferences = new ArrayList<PidBindingKeyAndStatusReference>(nrCredentials);
+            for (int i = 0; i < nrCredentials; i++) {
+                pidSigningKeysAndStatusReferences.add(new PidBindingKeyAndStatusReference(holderBindingKeys.get(i), references.get(i)));
+            }
+            credentials = credentialCreator.create(pidIdentityData, pidSigningKeysAndStatusReferences, validity);
+            statusLists = pidSigningKeysAndStatusReferences.stream().map(p -> new StatusListRef(p.statusReference().uri(), p.statusReference().index())).toList();
+        }
+
         pidLifecycleAdapter.registerPIDs(refreshTokenID, validUntil, statusLists);
 
+        if (log.isInfoEnabled()) {
+            credentials.forEach(_ -> log.info(PID_ISSUED_MSG));
+        }
         return credentials;
     }
 

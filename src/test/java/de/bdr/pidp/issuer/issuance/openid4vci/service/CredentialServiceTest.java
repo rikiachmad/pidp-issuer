@@ -19,18 +19,23 @@ import de.bdr.pidp.issuer.issuance.RequestUtil;
 import de.bdr.pidp.issuer.issuance.config.IssuanceTestMetadata;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialConfigurationID;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialIssuerMetadata;
+import de.bdr.pidp.issuer.issuance.config.model.CredentialResponseEncryption;
 import de.bdr.pidp.issuer.issuance.core.CredentialCreationService;
+import de.bdr.pidp.issuer.issuance.openid4vci.exception.InvalidAccessTokenException;
+import de.bdr.pidp.issuer.issuance.openid4vci.exception.InvalidCredentialRequestException;
 import de.bdr.pidp.issuer.issuance.openid4vci.exception.InvalidIdentityDataException;
 import de.bdr.pidp.issuer.issuance.openid4vci.exception.InvalidProofException;
 import de.bdr.pidp.issuer.issuance.openid4vci.out.authorization.AuthorizationAdapter;
 import de.bdr.pidp.issuer.issuance.openid4vci.out.identification.IdentificationAdapter;
 import de.bdr.pidp.issuer.issuance.openid4vci.out.identification.InvalidSeedCredentialException;
 import de.bdr.pidp.issuer.issuance.openid4vci.service.domain.CredentialRequest;
+import de.bdr.pidp.issuer.issuance.openid4vci.service.domain.CredentialRequest.CredentialRequestBody;
+import de.bdr.pidp.issuer.issuance.openid4vci.service.domain.EncryptionParams;
 import de.bdr.pidp.issuer.issuance.openid4vci.service.dpop.CredentialRequestDPoPValidator;
 import de.bdr.pidp.issuer.issuance.openid4vci.service.dpop.IssuanceDPoPValidationException;
 import de.bdr.pidp.issuer.issuance.openid4vci.service.dpop.MissingDPoPNonceException;
-import de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.AttestationKeyProofHandler;
-import de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.JwtKeyProofHandler;
+import de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.AttestationProofHandler;
+import de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.requests.ProofType;
 import de.bdr.pidp.issuer.testdata.ClientIds;
 import de.bdr.pidp.issuer.testdata.TestAccessTokenIssuer;
 import de.bdr.pidp.issuer.testdata.TestUtils;
@@ -45,7 +50,10 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpMethod;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.text.ParseException;
 import java.time.Duration;
@@ -67,6 +75,7 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class CredentialServiceTest {
+    private static final JsonMapper JSON_MAPPER = new JsonMapper();
 
     private static final JWTClaimsSet AT_CLAIMS = TestAccessTokenIssuer.defaultClaims(Base64URL.encode("dummy")).build();
     private static final String ACCESS_TOKEN_ID;
@@ -109,20 +118,24 @@ class CredentialServiceTest {
     @Mock
     private CredentialCreationService credentialCreationService;
 
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
+    @Mock
+    private CredentialRequestParser credentialRequestParser;
+
     @InjectMocks
     private CredentialService credentialService;
 
-    private AttestationKeyProofHandler attestationKeyProofHandlerMock;
+    private AttestationProofHandler attestationProofHandlerMock;
 
     @BeforeEach
     void setupMocks() {
-        JwtKeyProofHandler jwtKeyProofHandlerMock = mock(JwtKeyProofHandler.class);
-        attestationKeyProofHandlerMock = mock(AttestationKeyProofHandler.class);
+        attestationProofHandlerMock = mock(AttestationProofHandler.class);
 
-        ReflectionTestUtils.setField(credentialService, "attestationKeyProofHandler", attestationKeyProofHandlerMock);
-        ReflectionTestUtils.setField(credentialService, "jwtKeyProofHandler", jwtKeyProofHandlerMock);
+        ReflectionTestUtils.setField(credentialService, "attestationProofHandler", attestationProofHandlerMock);
 
-        Mockito.lenient().doReturn(AT_CLAIMS).when(accessTokenValidator).validate(any(), any());
+        Mockito.lenient().doReturn(AT_CLAIMS).when(accessTokenValidator).validate(any());
     }
 
     @Test
@@ -133,9 +146,10 @@ class CredentialServiceTest {
         when(authorizationAdapter.getDPoPNonce(anyString())).thenReturn(new Nonce(RandomUtil.randomString(), ISSUANCE_CONFIG.getProofValidity()));
         when(authorizationAdapter.retrieveSeedCredential(anyString())).thenReturn("seedCredential");
         when(identificationAdapter.verifySeedCredentialAndGetIdentityData(anyString())).thenReturn(TEST_IDENTITY_DATA);
+        when(credentialRequestParser.parse(any())).thenReturn(JSON_MAPPER.readValue(request.getBody(), CredentialRequestBody.class));
         doThrow(new InvalidProofException("error"))
-            .when(attestationKeyProofHandlerMock)
-            .validateAndGetJwks(any(CredentialRequest.class), any());
+            .when(attestationProofHandlerMock)
+            .resolveHolderBindingKeys(any(CredentialRequestBody.class), any());
 
         // when
         Assertions.assertThatThrownBy(() -> credentialService.processCredentialRequest(request))
@@ -157,9 +171,10 @@ class CredentialServiceTest {
         // when
         when(authorizationAdapter.getDPoPNonce(anyString())).thenReturn(new Nonce(RandomUtil.randomString(), ISSUANCE_CONFIG.getProofValidity()));
         when(authorizationAdapter.retrieveSeedCredential(anyString())).thenReturn("seedCredential");
-        when(attestationKeyProofHandlerMock.validateAndGetJwks(any(CredentialRequest.class), any())).thenReturn(List.of(holderBindingKey.toPublicJWK()));
+        when(attestationProofHandlerMock.resolveHolderBindingKeys(any(CredentialRequestBody.class), any())).thenReturn(List.of(holderBindingKey.toPublicJWK()));
         when(credentialCreationService.buildCredentials(any(), any(), any(), any())).thenReturn(List.of("credential"));
         when(identificationAdapter.verifySeedCredentialAndGetIdentityData(anyString())).thenReturn(TEST_IDENTITY_DATA);
+        when(credentialRequestParser.parse(any())).thenReturn(JSON_MAPPER.readValue(request.getBody(), CredentialRequestBody.class));
 
         var response = credentialService.processCredentialRequest(request);
 
@@ -182,7 +197,8 @@ class CredentialServiceTest {
         // when
         when(authorizationAdapter.getDPoPNonce(anyString())).thenReturn(new Nonce(RandomUtil.randomString(), ISSUANCE_CONFIG.getProofValidity()));
         when(authorizationAdapter.retrieveSeedCredential(anyString())).thenReturn("seedCredential");
-        when(attestationKeyProofHandlerMock.validateAndGetJwks(any(CredentialRequest.class), any())).thenReturn(Collections.nCopies(2, holderBindingKey.toPublicJWK()));
+        when(attestationProofHandlerMock.resolveHolderBindingKeys(any(CredentialRequestBody.class), any())).thenReturn(Collections.nCopies(2, holderBindingKey.toPublicJWK()));
+        when(credentialRequestParser.parse(any())).thenReturn(JSON_MAPPER.readValue(request.getBody(), CredentialRequestBody.class));
         when(credentialCreationService.buildCredentials(any(), any(), any(), any())).thenReturn(List.of("credential", "credential2"));
         when(identificationAdapter.verifySeedCredentialAndGetIdentityData(anyString())).thenReturn(TEST_IDENTITY_DATA);
 
@@ -201,25 +217,29 @@ class CredentialServiceTest {
         var holderBindingKey = TestUtils.generateEcKey();
 
         var reqEncKAKey = TestUtils.generateECDHEncryptionKey();
-        var request = RequestUtil.createCredentialRequest(version, Collections.emptyList(), reqEncKAKey, EncryptionMethod.A256GCM);
+        String requestBody = RequestUtil.getCredentialRequestBody(version.getName(), ProofType.ATTESTATION, Collections.emptyList(), reqEncKAKey, EncryptionMethod.A256GCM);
+        var body = TestUtils.generateEncryptedJWT(reqEncKAKey, requestBody).serialize();
+        var request = new CredentialRequest(HttpMethod.POST.name(), RequestUtil.HTTP_HEADER, body, true);
 
         // when
         when(authorizationAdapter.getDPoPNonce(anyString())).thenReturn(new Nonce(RandomUtil.randomString(), ISSUANCE_CONFIG.getProofValidity()));
         when(authorizationAdapter.retrieveSeedCredential(anyString())).thenReturn("seedCredential");
-        when(attestationKeyProofHandlerMock.validateAndGetJwks(any(CredentialRequest.class), any())).thenReturn(List.of(holderBindingKey.toPublicJWK()));
+        when(attestationProofHandlerMock.resolveHolderBindingKeys(any(CredentialRequestBody.class), any())).thenReturn(List.of(holderBindingKey.toPublicJWK()));
         when(credentialCreationService.buildCredentials(any(), any(), any(), any())).thenReturn(List.of("credential"));
         when(identificationAdapter.verifySeedCredentialAndGetIdentityData(anyString())).thenReturn(TEST_IDENTITY_DATA);
         when(responseEncryptionParameterValidator.validate(any(), any())).thenReturn((JWEAlgorithm) reqEncKAKey.getAlgorithm());
+        when(credentialRequestParser.parse(any())).thenReturn(JSON_MAPPER.readValue(requestBody, CredentialRequestBody.class));
 
-        var response = credentialService.processCredentialRequestWithResponseEnc(request);
+        var response = credentialService.processCredentialRequest(request);
 
         // then
         verify(authorizationAdapter).getDPoPNonce(ACCESS_TOKEN_ID);
         verify(authorizationAdapter).retrieveSeedCredential(SEED_CREDENTIAL_REF);
         assertThat(response.serializedCredentials()).containsExactly("credential");
-        assertThat(response.resEncKAKey()).isEqualTo(reqEncKAKey);
-        assertThat(response.encMethod()).isEqualTo(EncryptionMethod.A256GCM);
-        assertThat(response.resEncAlgorithm()).isEqualTo(JWEAlgorithm.ECDH_ES);
+        EncryptionParams params = assertThat(response.encryptionParams()).isNotEmpty().actual().get();
+        assertThat(params.resEncKAKey()).isEqualTo(reqEncKAKey);
+        assertThat(params.encMethod()).isEqualTo(EncryptionMethod.A256GCM);
+        assertThat(params.resEncAlgorithm()).isEqualTo(JWEAlgorithm.ECDH_ES);
     }
 
     @Test
@@ -230,6 +250,7 @@ class CredentialServiceTest {
         when(authorizationAdapter.getDPoPNonce(anyString())).thenReturn(new Nonce(RandomUtil.randomString(), ISSUANCE_CONFIG.getProofValidity()));
         when(authorizationAdapter.retrieveSeedCredential(anyString())).thenReturn("seedCredential");
         when(identificationAdapter.verifySeedCredentialAndGetIdentityData(anyString())).thenThrow(new InvalidSeedCredentialException("Invalid", new Exception()));
+        when(credentialRequestParser.parse(any())).thenReturn(JSON_MAPPER.readValue(request.getBody(), CredentialRequestBody.class));
 
         // when
         Assertions.assertThatThrownBy(() -> credentialService.processCredentialRequest(request))
@@ -254,6 +275,7 @@ class CredentialServiceTest {
         when(authorizationAdapter.getDPoPNonce(anyString())).thenReturn(new Nonce(RandomUtil.randomString(), ISSUANCE_CONFIG.getProofValidity()));
         when(authorizationAdapter.retrieveSeedCredential(anyString())).thenReturn("seedCredential");
         when(identificationAdapter.verifySeedCredentialAndGetIdentityData(anyString())).thenReturn(invalidIdentityData);
+        when(credentialRequestParser.parse(any())).thenReturn(JSON_MAPPER.readValue(request.getBody(), CredentialRequestBody.class));
 
         // when
         Assertions.assertThatThrownBy(() -> credentialService.processCredentialRequest(request))
@@ -304,5 +326,87 @@ class CredentialServiceTest {
         // then
         verify(authorizationAdapter).getDPoPNonce(ACCESS_TOKEN_ID);
         verify(authorizationAdapter, never()).retrieveSeedCredential(SEED_CREDENTIAL_REF);
+    }
+
+    @Test
+    void processRequestWithoutResponseEncryptionProperty() {
+        // given
+        var reqEncKAKey = TestUtils.generateECDHEncryptionKey();
+        String requestBody = RequestUtil.getCredentialRequestBody(CredentialConfigurationID.SD_JWT_V3.getName(), ProofType.ATTESTATION, Collections.emptyList());
+        var body = TestUtils.generateEncryptedJWT(reqEncKAKey, requestBody).serialize();
+        var request = new CredentialRequest(HttpMethod.POST.name(), RequestUtil.HTTP_HEADER, body, true);
+
+        // when
+        when(authorizationAdapter.getDPoPNonce(anyString())).thenReturn(new Nonce(RandomUtil.randomString(), ISSUANCE_CONFIG.getProofValidity()));
+        var responseEncryptionMock = mock(CredentialResponseEncryption.class);
+        when(responseEncryptionMock.encryptionRequired()).thenReturn(true);
+        when(issuerMetadata.credentialResponseEncryption()).thenReturn(responseEncryptionMock);
+        when(credentialRequestParser.parse(any())).thenReturn(JSON_MAPPER.readValue(requestBody, CredentialRequestBody.class));
+
+        // then
+        Assertions.assertThatThrownBy(() -> credentialService.processCredentialRequest(request))
+            .isInstanceOf(InvalidCredentialRequestException.class)
+            .hasFieldOrPropertyWithValue("errorCode", "invalid_credential_request")
+            .hasFieldOrPropertyWithValue("message", "Credential response encryption required")
+        ;
+    }
+
+    @Test
+    void processRequestWithResponseEncryptionWithResponseEncryptionNotSupported() {
+        // given
+        var reqEncKAKey = TestUtils.generateECDHEncryptionKey();
+        String requestBody = RequestUtil.getCredentialRequestBody(CredentialConfigurationID.SD_JWT_V3.getName(), ProofType.ATTESTATION, Collections.emptyList(), reqEncKAKey, EncryptionMethod.A256GCM);
+        var body = TestUtils.generateEncryptedJWT(reqEncKAKey, requestBody).serialize();
+        var request = new CredentialRequest(HttpMethod.POST.name(), RequestUtil.HTTP_HEADER, body, true);
+
+        // when
+        when(authorizationAdapter.getDPoPNonce(anyString())).thenReturn(new Nonce(RandomUtil.randomString(), ISSUANCE_CONFIG.getProofValidity()));
+        when(issuerMetadata.credentialResponseEncryption()).thenReturn(null);
+        when(credentialRequestParser.parse(any())).thenReturn(JSON_MAPPER.readValue(requestBody, CredentialRequestBody.class));
+
+        // then
+        Assertions.assertThatThrownBy(() -> credentialService.processCredentialRequest(request))
+            .isInstanceOf(InvalidCredentialRequestException.class)
+            .hasFieldOrPropertyWithValue("errorCode", "invalid_credential_request")
+            .hasFieldOrPropertyWithValue("message", "Credential response encryption not supported")
+        ;
+    }
+
+    @Test
+    void processRequestWithResponseEncryptionAndRequestNotEncrypted() {
+        // given
+        var reqEncKAKey = TestUtils.generateECDHEncryptionKey();
+        String requestBody = RequestUtil.getCredentialRequestBody(CredentialConfigurationID.SD_JWT_V3.getName(), ProofType.ATTESTATION, Collections.emptyList(), reqEncKAKey, EncryptionMethod.A256GCM);
+        var request = new CredentialRequest(HttpMethod.POST.name(), RequestUtil.HTTP_HEADER, requestBody, true);
+
+        // when
+        when(authorizationAdapter.getDPoPNonce(anyString())).thenReturn(new Nonce(RandomUtil.randomString(), ISSUANCE_CONFIG.getProofValidity()));
+        when(credentialRequestParser.parse(any())).thenThrow(new InvalidCredentialRequestException("Encrypted credential request invalid"));
+
+        // then
+        Assertions.assertThatThrownBy(() -> credentialService.processCredentialRequest(request))
+            .isInstanceOf(InvalidCredentialRequestException.class)
+            .hasFieldOrPropertyWithValue("errorCode", "invalid_credential_request")
+            .hasFieldOrPropertyWithValue("message", "Encrypted credential request invalid")
+        ;
+    }
+
+    @Test
+    void processRequestWithInvalidScope() {
+        // given
+        var atClaims = TestAccessTokenIssuer.defaultClaims(Base64URL.encode("dummy")).claim("scope", "invalid").build();
+        var request = RequestUtil.createCredentialRequest(CredentialConfigurationID.MSO_MDOC_V3, Collections.emptyList());
+
+        // when
+        when(accessTokenValidator.validate(any())).thenReturn(atClaims);
+        when(authorizationAdapter.getDPoPNonce(anyString())).thenReturn(new Nonce(RandomUtil.randomString(), ISSUANCE_CONFIG.getProofValidity()));
+        when(credentialRequestParser.parse(any())).thenReturn(JSON_MAPPER.readValue(request.getBody(), CredentialRequestBody.class));
+
+        // then
+        Assertions.assertThatThrownBy(() -> credentialService.processCredentialRequest(request))
+            .isInstanceOf(InvalidAccessTokenException.class)
+            .hasFieldOrPropertyWithValue("reason", InvalidAccessTokenException.Reason.INSUFFICIENT_SCOPE)
+            .hasFieldOrPropertyWithValue("errorDescription", "JWT scope is insufficient")
+        ;
     }
 }

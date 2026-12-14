@@ -63,7 +63,8 @@ class JWTAlgorithmsMetricsAspectITest extends RestAssuredWebTest {
         int initialCountPoP = (int) meterRegistry.counter(CLIENT_ATTESTATION_POP_METRIC_NAME, Tags.of(TAG_ES256)).count();
 
         // when
-        steps.doPAR();
+        var challenge = steps.doChallenge();
+        steps.doPAR(challenge.attestationChallenge());
 
         var expectedCount = initialCount + 1;
         var expectedCountPoP = initialCountPoP + 1;
@@ -94,10 +95,11 @@ class JWTAlgorithmsMetricsAspectITest extends RestAssuredWebTest {
         int initialCount = (int) meterRegistry.counter(DPOP_METRIC_NAME, Tags.of(TAG_ES256)).count();
 
         // when
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce());
+        steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce(), parResponse.challenge());
 
         var expectedCount = initialCount + 1;
 
@@ -115,7 +117,7 @@ class JWTAlgorithmsMetricsAspectITest extends RestAssuredWebTest {
             .body(Matchers.containsString(EXPECTED_METRIC_TEXT.formatted(PM_DPOP_METRIC_NAME, "ES256", expectedCount)));
     }
 
-    @DisplayName("No Count of client attestation and client attestation pop JWT algs on failure on PAR request")
+    @DisplayName("No count of client attestation and client attestation pop JWT algs on failure on PAR request")
     @Test
     void test003() {
         // given
@@ -123,7 +125,8 @@ class JWTAlgorithmsMetricsAspectITest extends RestAssuredWebTest {
         int initialCountPoP = (int) meterRegistry.counter(CLIENT_ATTESTATION_POP_METRIC_NAME, Tags.of(TAG_ES256)).count();
 
         // when
-        PushedAuthorizationRequestBuilder.valid(null)
+        var challenge = steps.doChallenge();
+        PushedAuthorizationRequestBuilder.valid(challenge.attestationChallenge())
             .withClientId("invalid")
             .doRequest()
             .then()
@@ -146,10 +149,11 @@ class JWTAlgorithmsMetricsAspectITest extends RestAssuredWebTest {
         int initialCount = (int) meterRegistry.counter(DPOP_METRIC_NAME, Tags.of(TAG_ES256)).count();
 
         // when
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        TokenRequestBuilder.valid(faResponse.dpopNonce())
+        TokenRequestBuilder.valid(faResponse.dpopNonce(), parResponse.challenge())
             .withAuthorizationCode("invalid")
             .doRequest().then()
             .status(HttpStatus.BAD_REQUEST);
@@ -164,18 +168,20 @@ class JWTAlgorithmsMetricsAspectITest extends RestAssuredWebTest {
     @Test
     void test005() {
         // given
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce());
-        var rtInitResponse = steps.doRefreshTokenInitRequest(tokenResponse.refreshToken());
+        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce(), parResponse.challenge());
+        var rtChallenge = steps.doChallenge();
+        var rtInitResponse = steps.doRefreshTokenInitRequest(tokenResponse.refreshToken(), rtChallenge.attestationChallenge());
 
         int initialCountCA = (int) meterRegistry.counter(CLIENT_ATTESTATION_METRIC_NAME, Tags.of(TAG_ES256)).count();
         int initialCountCAPoP = (int) meterRegistry.counter(CLIENT_ATTESTATION_POP_METRIC_NAME, Tags.of(TAG_ES256)).count();
         int initialCountDPoP = (int) meterRegistry.counter(DPOP_METRIC_NAME, Tags.of(TAG_ES256)).count();
 
         // when
-        steps.doRefreshTokenRequest(tokenResponse.refreshToken(), rtInitResponse.dpopNonce());
+        steps.doRefreshTokenRequest(tokenResponse.refreshToken(), rtInitResponse.dpopNonce(), rtInitResponse.attestationChallenge());
 
         var expectedCountCA = initialCountCA + 1;
         var expectedCountCAPoP = initialCountCAPoP + 1;
@@ -209,10 +215,11 @@ class JWTAlgorithmsMetricsAspectITest extends RestAssuredWebTest {
     @Test
     void test006() {
         // given
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce());
+        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce(), parResponse.challenge());
 
         int initialCountCA = (int) meterRegistry.counter(CLIENT_ATTESTATION_METRIC_NAME, Tags.of(TAG_ES256)).count();
         int initialCountCAPoP = (int) meterRegistry.counter(CLIENT_ATTESTATION_POP_METRIC_NAME, Tags.of(TAG_ES256)).count();

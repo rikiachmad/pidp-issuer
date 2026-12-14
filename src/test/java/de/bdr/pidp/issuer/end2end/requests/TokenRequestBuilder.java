@@ -19,12 +19,14 @@ import static de.bdr.pidp.issuer.testdata.ValidTestData.REDIRECT_URI;
 
 public class TokenRequestBuilder extends RequestBuilder<TokenRequestBuilder> {
 
-    public static TokenRequestBuilder valid(String dpopNonce) {
+    public static TokenRequestBuilder valid(String dpopNonce, String attestationChallenge) {
         return new TokenRequestBuilder()
             .withContentType("application/x-www-form-urlencoded; charset=utf-8")
             .withRedirectUri(REDIRECT_URI)
             .withGrantType(GrantType.AUTHORIZATION_CODE.getValue())
             .withCodeVerifier(CODE_VERIFIER)
+            .withClientAttestation(TestUtils.getValidClientAttestationJwt().serialize())
+            .withClientAttestationPoP(TestUtils.getValidClientAttestationPopJwt(attestationChallenge).serialize())
             .withKeyAttestationDPoPHeader(dpopNonce);
     }
 
@@ -58,6 +60,16 @@ public class TokenRequestBuilder extends RequestBuilder<TokenRequestBuilder> {
 
     public TokenRequestBuilder withCodeVerifier(String codeVerifier) {
         withFormParam("code_verifier", codeVerifier);
+        return this;
+    }
+
+    public TokenRequestBuilder withClientAttestation(String clientAttestation) {
+        withHeader("OAuth-Client-Attestation", clientAttestation);
+        return this;
+    }
+
+    public TokenRequestBuilder withClientAttestationPoP(String clientAttestationPoP) {
+        withHeader("OAuth-Client-Attestation-PoP", clientAttestationPoP);
         return this;
     }
 

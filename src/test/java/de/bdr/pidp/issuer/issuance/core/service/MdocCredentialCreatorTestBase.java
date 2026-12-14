@@ -158,7 +158,8 @@ class MdocCredentialCreatorTestBase extends CredentialCreatorTestBase {
      * <a href="https://www.iana.org/assignments/cose/cose.xhtml">CBOR Object Signing and Encryption (COSE)</a>
      */
     protected enum CoseAlgorithms {
-        ECDSA(-7);
+        ECDSA(-7),
+        ESP256(-9);
 
         final int value;
 

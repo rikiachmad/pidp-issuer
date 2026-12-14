@@ -81,8 +81,7 @@ public class EIDResultAdapter {
      */
     @Transactional
     public SeedCredentialData getAndDeleteIdentification(String externalId) {
-        var entity = repository.findById(externalId).orElseThrow();
-        repository.deleteById(externalId);
+        var entity = repository.deleteAndReturnByExternalId(externalId).orElseThrow();
         var seedCredential = entity.getSeedCredential();
         var jti = entity.getJti();
         var sub = entity.getSub();

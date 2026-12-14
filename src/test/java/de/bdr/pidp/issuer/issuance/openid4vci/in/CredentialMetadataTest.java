@@ -15,12 +15,15 @@ import de.bdr.pidp.issuer.issuance.core.StatusReference;
 import de.bdr.pidp.issuer.issuance.core.service.CredentialCreator;
 import de.bdr.pidp.issuer.issuance.core.service.MdocCredentialCreatorV1;
 import de.bdr.pidp.issuer.issuance.core.service.MdocCredentialCreatorV2;
-import de.bdr.pidp.issuer.issuance.core.service.MdocCredentialCreatorV3Beta;
+import de.bdr.pidp.issuer.issuance.core.service.MdocCredentialCreatorV3;
+import de.bdr.pidp.issuer.issuance.core.service.MdocCredentialCreatorV4;
 import de.bdr.pidp.issuer.issuance.core.service.PIDIdentityData;
 import de.bdr.pidp.issuer.issuance.core.service.PIDIdentityDataBuilder;
 import de.bdr.pidp.issuer.issuance.core.service.SdJwtCredentialCreatorV1;
 import de.bdr.pidp.issuer.issuance.core.service.SdJwtCredentialCreatorV2;
-import de.bdr.pidp.issuer.issuance.core.service.SdJwtCredentialCreatorV3Beta;
+import de.bdr.pidp.issuer.issuance.core.service.SdJwtCredentialCreatorV3;
+import de.bdr.pidp.issuer.issuance.core.service.SdJwtCredentialCreatorV4;
+import de.bdr.pidp.issuer.issuance.core.signer.MetadataSigner;
 import de.bdr.pidp.issuer.issuance.core.signer.PKCS12CredentialSigner;
 import de.bdr.pidp.issuer.issuance.openid4vci.service.MetadataService;
 import de.bdr.pidp.issuer.testdata.TestUtils;
@@ -72,10 +75,12 @@ class CredentialMetadataTest extends IdentityDataBase {
 
     private SdJwtCredentialCreatorV1 sdJwtCredentialCreatorV1;
     private SdJwtCredentialCreatorV2 sdJwtCredentialCreatorV2;
-    private SdJwtCredentialCreatorV3Beta sdJwtCredentialCreatorV3Beta;
+    private SdJwtCredentialCreatorV3 sdJwtCredentialCreatorV3;
+    private SdJwtCredentialCreatorV4 sdJwtCredentialCreatorV4;
     private MdocCredentialCreatorV1 mdocCredentialCreatorV1;
     private MdocCredentialCreatorV2 mdocCredentialCreatorV2;
-    private MdocCredentialCreatorV3Beta mdocCredentialCreatorV3Beta;
+    private MdocCredentialCreatorV3 mdocCredentialCreatorV3;
+    private MdocCredentialCreatorV4 mdocCredentialCreatorV4;
 
     private JWK holderBindingKey;
 
@@ -90,9 +95,11 @@ class CredentialMetadataTest extends IdentityDataBase {
     @Spy
     private CredentialIssuerMetadata credentialMetadata = ISSUANCE_METADATA;
     @Spy
-    private FileResourceHelper fileResourceHelper;
+    private FileResourceHelper fileResourceHelper = new FileResourceHelper();
     @Mock
     private MetadataService metadataService;
+    @Spy
+    private MetadataSigner metadataSigner = new MetadataSigner(fileResourceHelper, metadataConfig, credentialMetadata);
 
     @InjectMocks
     private MetadataController metadataController;
@@ -104,10 +111,12 @@ class CredentialMetadataTest extends IdentityDataBase {
 
         sdJwtCredentialCreatorV1 = pidDataBuilderConfig.sdJwtCreatorV1(signer);
         sdJwtCredentialCreatorV2 = pidDataBuilderConfig.sdJwtCreatorV2(signer);
-        sdJwtCredentialCreatorV3Beta = pidDataBuilderConfig.sdJwtCreatorV3Beta(signer);
+        sdJwtCredentialCreatorV3 = pidDataBuilderConfig.sdJwtCreatorV3(signer);
+        sdJwtCredentialCreatorV4 = pidDataBuilderConfig.sdJwtCreatorV4(signer);
         mdocCredentialCreatorV1 = pidDataBuilderConfig.mdocCreatorV1(signer);
         mdocCredentialCreatorV2 = pidDataBuilderConfig.mdocCreatorV2(signer);
-        mdocCredentialCreatorV3Beta = pidDataBuilderConfig.mdocCreatorV3Beta(signer);
+        mdocCredentialCreatorV3 = pidDataBuilderConfig.mdocCreatorV3(signer);
+        mdocCredentialCreatorV4 = pidDataBuilderConfig.mdocCreatorV4(signer);
 
         // Prepare parameters
         holderBindingKey = TestUtils.generateEcKey();
@@ -155,9 +164,9 @@ class CredentialMetadataTest extends IdentityDataBase {
 
     @DisplayName("All sdJwt v3 claims are in metadata")
     @Test
-    void test_001c() {
+    void test_001d() {
         var statusRef = new StatusReference("http://list-uri", 100);
-        String sdJwt = sdJwtCredentialCreatorV3Beta.create(credentialData, holderBindingKey, statusRef, validity);
+        String sdJwt = sdJwtCredentialCreatorV3.create(credentialData, holderBindingKey, statusRef, validity);
         String decodedSignature = getSignature(sdJwt);
 
         List<String> disclosures = getDisclosures(decodedSignature);
@@ -169,7 +178,28 @@ class CredentialMetadataTest extends IdentityDataBase {
         assertThat(nodes).isNotEmpty();
 
         // the credential configuration id is currently not part of the PID
-        String configId = CredentialConfigurationID.SD_JWT_V3_BETA.getName();
+        String configId = CredentialConfigurationID.SD_JWT_V3.getName();
+        compareNodesAndMetadata(nodes, configId);
+        compareMetadataAndNodes(nodes, configId);
+    }
+
+    @DisplayName("All sdJwt v4 claims are in metadata")
+    @Test
+    void test_001e() {
+        var statusRef = new StatusReference("http://list-uri", 100);
+        String sdJwt = sdJwtCredentialCreatorV4.create(credentialData, holderBindingKey, statusRef, validity);
+        String decodedSignature = getSignature(sdJwt);
+
+        List<String> disclosures = getDisclosures(decodedSignature);
+
+        // We search for all end nodes and their frequency.
+        HashMap<String, Integer> nodes = disclosures.stream()
+            .map(disclosureJson -> new String(urlDecoder.decode(disclosureJson)))
+            .map(JSON_MAPPER::readTree).collect(Collectors.toMap(this::getKeyName, this::getCount, Integer::sum, HashMap::new));
+        assertThat(nodes).isNotEmpty();
+
+        // the credential configuration id is currently not part of the PID
+        String configId = CredentialConfigurationID.SD_JWT_V4.getName();
         compareNodesAndMetadata(nodes, configId);
         compareMetadataAndNodes(nodes, configId);
     }
@@ -202,14 +232,28 @@ class CredentialMetadataTest extends IdentityDataBase {
 
     @DisplayName("All mdoc v3 claims are in metadata")
     @Test
-    void test_002c() {
+    void test_002d() {
         var statusRef = new StatusReference("http://list-uri", 100);
-        String mdoc = mdocCredentialCreatorV3Beta.create(credentialData, holderBindingKey, statusRef, validity);
+        String mdoc = mdocCredentialCreatorV3.create(credentialData, holderBindingKey, statusRef, validity);
         Map<List<String>, Object> mdocPidClaimMappings = readPidClaimMappings(mdoc);
         assertThat(mdocPidClaimMappings).isNotEmpty();
 
         // the credential configuration id is currently not part of the PID
-        String configId = CredentialConfigurationID.MSO_MDOC_V3_BETA.getName();
+        String configId = CredentialConfigurationID.MSO_MDOC_V3.getName();
+        compareMetadataAndNodes(mdocPidClaimMappings.keySet(), configId);
+        compareNodesAndMetadata(mdocPidClaimMappings.keySet(), configId);
+    }
+
+    @DisplayName("All mdoc v4 claims are in metadata")
+    @Test
+    void test_002e() {
+        var statusRef = new StatusReference("http://list-uri", 100);
+        String mdoc = mdocCredentialCreatorV4.create(credentialData, holderBindingKey, statusRef, validity);
+        Map<List<String>, Object> mdocPidClaimMappings = readPidClaimMappings(mdoc);
+        assertThat(mdocPidClaimMappings).isNotEmpty();
+
+        // the credential configuration id is currently not part of the PID
+        String configId = CredentialConfigurationID.MSO_MDOC_V4.getName();
         compareMetadataAndNodes(mdocPidClaimMappings.keySet(), configId);
         compareNodesAndMetadata(mdocPidClaimMappings.keySet(), configId);
     }

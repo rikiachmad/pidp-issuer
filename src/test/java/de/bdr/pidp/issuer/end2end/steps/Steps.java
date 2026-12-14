@@ -68,13 +68,13 @@ public class Steps {
         return PARResponse.from(response);
     }
 
-    public PARResponse doPAR() {
-        return doPAR(null, null);
+    public PARResponse doPAR(String attestationChallenge) {
+        return doPAR(attestationChallenge, null);
     }
 
-    public record PARResponse(String requestUri) {
+    public record PARResponse(String requestUri, String challenge) {
         static PARResponse from(WebTestClientResponse response) {
-            return new PARResponse(response.path("request_uri"));
+            return new PARResponse(response.path("request_uri"), response.header("OAuth-Client-Attestation-Challenge"));
         }
     }
 
@@ -128,8 +128,8 @@ public class Steps {
         }
     }
 
-    public TokenResponse doTokenRequest(String authorizationCode, String dpopNonce, @Nullable Documentation documentation) {
-        var response = TokenRequestBuilder.valid(dpopNonce)
+    public TokenResponse doTokenRequest(String authorizationCode, String dpopNonce, String attestationChallenge, @Nullable Documentation documentation) {
+        var response = TokenRequestBuilder.valid(dpopNonce, attestationChallenge)
             .withDocumentation(documentation)
             .withAuthorizationCode(authorizationCode)
             .doRequest();
@@ -139,8 +139,8 @@ public class Steps {
         return TokenResponse.from(response);
     }
 
-    public TokenResponse doTokenRequest(String authorizationCode, String dpopNonce) {
-        return doTokenRequest(authorizationCode, dpopNonce, null);
+    public TokenResponse doTokenRequest(String authorizationCode, String dpopNonce, String attestationChallenge) {
+        return doTokenRequest(authorizationCode, dpopNonce, attestationChallenge, null);
     }
 
     public record TokenResponse(String accessToken, String refreshToken, String dpopNonce) {
@@ -183,8 +183,8 @@ public class Steps {
         return RefreshTokenBadRequestResponse.from(response);
     }
 
-    public RefreshTokenBadRequestResponse doRefreshTokenInitRequest(String refreshToken) {
-        return doRefreshTokenInitRequest(refreshToken, null, null);
+    public RefreshTokenBadRequestResponse doRefreshTokenInitRequest(String refreshToken, String challenge) {
+        return doRefreshTokenInitRequest(refreshToken, challenge, null);
     }
 
     public record RefreshTokenBadRequestResponse(String dpopNonce, String attestationChallenge) {
@@ -203,8 +203,8 @@ public class Steps {
         return RefreshTokenResponse.from(response);
     }
 
-    public RefreshTokenResponse doRefreshTokenRequest(String refreshToken, String dpopNonce) {
-        return doRefreshTokenRequest(refreshToken, dpopNonce, null, null);
+    public RefreshTokenResponse doRefreshTokenRequest(String refreshToken, String dpopNonce, String challenge) {
+        return doRefreshTokenRequest(refreshToken, dpopNonce, challenge, null);
     }
 
     public record RefreshTokenResponse(String accessToken, String dpopNonce) {

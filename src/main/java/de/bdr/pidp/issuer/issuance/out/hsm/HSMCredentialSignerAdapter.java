@@ -7,7 +7,7 @@ package de.bdr.pidp.issuer.issuance.out.hsm;
 import com.nimbusds.jose.JWSAlgorithm;
 import de.bdr.pidp.issuer.base.FileResourceHelper;
 import de.bdr.pidp.issuer.base.crypto.KeyID;
-import de.bdr.pidp.issuer.base.crypto.VersionedKeyID;
+import de.bdr.pidp.issuer.base.crypto.hsm.HSMKeyAttributes;
 import de.bdr.pidp.issuer.base.crypto.hsm.HSMSigningService;
 import de.bdr.pidp.issuer.issuance.config.IssuanceConfiguration;
 import de.bdr.pidp.issuer.issuance.core.signer.Algorithm;
@@ -21,8 +21,6 @@ import java.security.NoSuchAlgorithmException;
 import java.security.cert.X509Certificate;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @NullMarked
 @Component
@@ -30,38 +28,40 @@ import java.util.concurrent.ConcurrentHashMap;
 class HSMCredentialSignerAdapter implements CredentialSigner {
 
     private final HSMSigningService hsmSigningService;
-    private final KeyID keyID;
-    private final Map<VersionedKeyID, X509Certificate> certificates = new ConcurrentHashMap<>();
+    private final HSMKeyAttributes attributes;
     private final X509Certificate rootCertificate;
+    private final X509Certificate cert;
 
     HSMCredentialSignerAdapter(HSMSigningService hsmSigningIssuance, FileResourceHelper fileResourceHelper, IssuanceConfiguration config) {
         this.hsmSigningService = hsmSigningIssuance;
-        this.keyID = new KeyID(config.getPidSigAliasHsm());
+        var keyID = new KeyID(config.getPidSigAliasHsm());
+        this.attributes = hsmSigningService.getLatestVersionKeyAttributes(keyID);
         rootCertificate = fileResourceHelper.readCertificate(config.getCaCertPath());
+        cert = hsmSigningService.getX509Certificate(attributes.keyID());
     }
 
     @Override
     public Algorithm getAlgorithm() {
-        var attr = hsmSigningService.getLatestVersionKeyAttributes(keyID);
-
         return Arrays.stream(Algorithm.values())
-            .filter(a -> a.getJwsAlgorithm().equals(attr.algorithm()))
+            .filter(a -> a.getJwsAlgorithm().equals(attributes.algorithm()))
             .findFirst().orElseThrow(() -> new IllegalStateException("No matching alg found"));
     }
 
     @Override
     public List<X509Certificate> getCertificateChain() {
-        var versionedKeyID = hsmSigningService.getLatestVersionKeyAttributes(keyID).keyID();
-        X509Certificate cert = certificates.computeIfAbsent(versionedKeyID, hsmSigningService::getX509Certificate);
         return List.of(cert, rootCertificate);
     }
 
     @Override
     public byte[] sign(byte[] data) {
-        var attr = hsmSigningService.getLatestVersionKeyAttributes(keyID);
+        var hashed = hash(data, attributes.algorithm());
+        return hsmSigningService.sign(attributes.keyID(), hashed);
+    }
 
-        var hashed = hash(data, attr.algorithm());
-        return hsmSigningService.sign(attr.keyID(), hashed);
+    @Override
+    public List<byte[]> bulkSign(List<byte[]> data) {
+        var hashes = data.stream().map(d -> hash(d, attributes.algorithm())).toList();
+        return hsmSigningService.bulkSign(attributes.keyID(), hashes);
     }
 
     private byte[] hash(byte[] bytes, JWSAlgorithm alg) {

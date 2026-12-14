@@ -26,7 +26,7 @@ import static de.bdr.pidp.issuer.testdata.ValidTestData.REDIRECT_URI;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class RequestUtil {
 
-    private static final Map<String, List<String>> ATTESTATION_HEADERS = TestUtils.getClientAttestationHeaders();
+    private static final Map<String, List<String>> ATTESTATION_HEADERS = TestUtils.getClientAttestationHeaders("challengeDummy");
 
     public static Map<String, List<String>> getAttestationHeaders() {
         return new HashMap<>(ATTESTATION_HEADERS);
@@ -94,6 +94,7 @@ public class RequestUtil {
         if (dpop != null) {
             headers.put("dpop", dpop);
         }
+        headers.putAll(ATTESTATION_HEADERS);
         return new TokenRequest(headers, TOKEN_PARAMS);
     }
 

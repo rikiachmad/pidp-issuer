@@ -11,6 +11,7 @@ import com.nimbusds.jose.jwk.JWK;
 import com.upokecenter.cbor.CBORObject;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialConfiguration;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialConfigurationID;
+import de.bdr.pidp.issuer.issuance.core.PidBindingKeyAndStatusReference;
 import de.bdr.pidp.issuer.issuance.core.StatusReference;
 import de.bdr.pidp.issuer.issuance.core.signer.PKCS12CredentialSigner;
 import de.bdr.pidp.issuer.testdata.TestUtils;
@@ -86,6 +87,26 @@ class MdocCredentialCreatorV1Test extends MdocCredentialCreatorTestBase {
         assertThat(mdocNode).hasSize(2);
         assertThat(mdocNode.get("issuerAuth")).isNotNull();
         assertThat(mdocNode.get("nameSpaces")).isNotNull();
+    }
+
+    @DisplayName("Verify mdocs are ISSUER_SIGNED and the JSON contained issuerAuth and nameSpaces at the top level")
+    @Test
+    void test002() {
+        // Given
+        var data = new PIDIdentityDataBuilder().build();
+        var bindingKeysAndStatusReferences = List.of(new PidBindingKeyAndStatusReference(bindingKey, getStatusReference()), new PidBindingKeyAndStatusReference(bindingKey, getStatusReference()));
+
+        // When
+        var mdocs = subject.create(data, bindingKeysAndStatusReferences, validity);
+
+        // Then
+        mdocs.forEach(mdoc -> {
+            var mdocNode = readMdocNode(mdoc);
+
+            assertThat(mdocNode).hasSize(2);
+            assertThat(mdocNode.get("issuerAuth")).isNotNull();
+            assertThat(mdocNode.get("nameSpaces")).isNotNull();
+        });
     }
 
     @DisplayName("IssuerAuth")

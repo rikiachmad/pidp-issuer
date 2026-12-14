@@ -26,6 +26,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.Set;
 
@@ -77,7 +78,7 @@ class EidServiceTests {
             .hasFieldOrPropertyWithValue("seedCredential", seedCredentialData.seedCredential())
             .hasFieldOrPropertyWithValue("jti", seedCredentialData.jti())
             .hasFieldOrPropertyWithValue("sub", seedCredentialData.sub())
-            .hasFieldOrPropertyWithValue("exp", seedCredentialData.exp());
+            .hasFieldOrPropertyWithValue("exp", seedCredentialData.exp().truncatedTo(ChronoUnit.SECONDS));
 
         assert seedCredentialData.identityData() != null;
         verify(seedEligibilityPolicyPort).evaluateSeedEligibilityPolicy(seedCredentialData.identityData());

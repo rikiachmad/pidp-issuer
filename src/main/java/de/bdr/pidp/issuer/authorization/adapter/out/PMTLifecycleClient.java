@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.annotation.HttpExchange;
+import org.springframework.web.service.annotation.PatchExchange;
 import org.springframework.web.service.annotation.PostExchange;
 
 @HttpExchange
@@ -19,6 +20,13 @@ interface PMTLifecycleClient {
     void registerToken(
         @RequestHeader(API_KEY_HEADER) String apiKey,
         @RequestBody PIDMasterTokenRef pidMasterTokenRef
+    );
+
+    @PatchExchange(value = "/pid-master-token/{tokenID}/lifecycle/status-list-ref")
+    void updateTokenStatusRef(
+        @RequestHeader(API_KEY_HEADER) String apiKey,
+        @PathVariable String tokenID,
+        @RequestBody PMTStatusListRef statusListRef
     );
 
     @GetExchange(value = "/pid-master-token/{tokenID}/lifecycle/status")

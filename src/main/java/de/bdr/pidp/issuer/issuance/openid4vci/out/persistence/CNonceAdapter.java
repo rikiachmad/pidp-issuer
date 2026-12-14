@@ -32,11 +32,7 @@ public class CNonceAdapter {
 
     @Transactional
     public Optional<Nonce> findAndDeleteByNonce(Nonce nonce) {
-        return cNonceRepository.findFirstByNonce(nonce.nonce())
-                .map(e -> {
-                    cNonceRepository.delete(e);
-                    return e;
-                })
+        return cNonceRepository.deleteAndReturnByNonce(nonce.nonce())
                 .map(this::map);
     }
 

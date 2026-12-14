@@ -12,20 +12,14 @@ import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jwt.SignedJWT;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialConfigurationID;
 import de.bdr.pidp.issuer.issuance.openid4vci.exception.InvalidAccessTokenException;
-import de.bdr.pidp.issuer.issuance.openid4vci.exception.InvalidCredentialRequestException;
-import de.bdr.pidp.issuer.issuance.openid4vci.exception.InvalidProofException;
 import de.bdr.pidp.issuer.issuance.openid4vci.exception.UnknownCredentialConfigurationException;
 import de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.requests.CustomProofsDeserializer;
 import de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.requests.Proof;
-import de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.requests.ProofParseException;
 import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.util.StringUtils;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.annotation.JsonDeserialize;
-import tools.jackson.databind.exc.InvalidDefinitionException;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.text.ParseException;
 import java.util.Collections;
@@ -37,8 +31,6 @@ public class CredentialRequest {
     private static final String DPOP_KEY = "DPoP";
     private static final String AUTHORIZATION_KEY = HttpHeaders.AUTHORIZATION.toLowerCase();
 
-    private static final JsonMapper JSON_MAPPER = new JsonMapper();
-
     @Getter
     private final String httpMethod;
 
@@ -49,43 +41,19 @@ public class CredentialRequest {
     @Nullable
     private final List<String> dpopHeaders;
 
-    private final CredentialRequestBody credentialRequestBody;
+    @Getter
+    private final boolean encrypted;
 
-    public CredentialRequest(String httpMethod, Map<String, List<String>> allHeaders, String body) {
+    @Getter
+    private final String body;
+
+    public CredentialRequest(String httpMethod, Map<String, List<String>> allHeaders, String body, boolean encrypted) {
         this.httpMethod = httpMethod;
         var authHeader = allHeaders.get(AUTHORIZATION_KEY);
         this.accessToken = parseAuthorization(authHeader);
         this.dpopHeaders = allHeaders.get(DPOP_KEY.toLowerCase());
-        try {
-            this.credentialRequestBody = JSON_MAPPER.readValue(body, CredentialRequestBody.class);
-        } catch (InvalidDefinitionException e) {
-            if (e.getType().isTypeOrSubTypeOf(Proof.class)) {
-                throw new InvalidProofException("Proof JWT could not be parsed", e);
-            } else {
-                throw new InvalidCredentialRequestException("Credential request could not be parsed", e.getOriginalMessage(), e);
-            }
-        } catch (JacksonException jpe) {
-            switch (jpe.getCause()) {
-                case ProofParseException ipe -> throw new InvalidProofException("Proof JWT could not be parsed", ipe);
-                case IllegalArgumentException iae -> throw new InvalidCredentialRequestException(iae.getMessage(), iae);
-                case UnknownCredentialConfigurationException ucce -> throw ucce;
-                case null, default -> throw new InvalidCredentialRequestException(jpe.getMessage(), jpe);
-            }
-        } catch (IllegalArgumentException e) {
-            throw new InvalidCredentialRequestException(e.getMessage(), e);
-        }
-    }
-
-    public List<Proof> getProofs() {
-        return credentialRequestBody.getProofs();
-    }
-
-    public CredentialConfigurationID getCredentialConfigurationID() {
-        return credentialRequestBody.getCredentialConfigurationID();
-    }
-
-    public @Nullable CredentialEncryption getCredentialEncryption() {
-        return credentialRequestBody.getCredentialEncryption();
+        this.body = body;
+        this.encrypted = encrypted;
     }
 
     private SignedJWT parseAuthorization(@Nullable List<String> authorization) {
@@ -122,7 +90,7 @@ public class CredentialRequest {
 
     @Getter
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private static class CredentialRequestBody {
+    public static class CredentialRequestBody {
 
         private final List<Proof> proofs;
         private final CredentialConfigurationID credentialConfigurationID;

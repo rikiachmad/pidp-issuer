@@ -7,10 +7,12 @@ package de.bdr.pidp.issuer.issuance.core.service
 import com.nimbusds.jose.JOSEObjectType
 import com.nimbusds.jose.jwk.JWK
 import com.nimbusds.openid.connect.sdk.assurance.claims.ISO3166_1Alpha2CountryCode
+import de.bdr.pidp.issuer.issuance.core.PidBindingKeyAndStatusReference
 import de.bdr.pidp.issuer.issuance.core.StatusReference
 import de.bdr.pidp.issuer.issuance.core.signer.CredentialSigner
 import eu.europa.ec.eudi.sdjwt.HashAlgorithm
 import eu.europa.ec.eudi.sdjwt.NimbusSdJwtOps
+import eu.europa.ec.eudi.sdjwt.NimbusSdJwtOps.serialize
 import eu.europa.ec.eudi.sdjwt.SdJwtFactory
 import kotlinx.coroutines.runBlocking
 
@@ -19,7 +21,7 @@ class SdJwtCredentialCreatorV1(
     private val signer: CredentialSigner,
     private val vct: String,
     format: String,
-): CredentialCreator {
+) : CredentialCreator {
 
     private val joseType = JOSEObjectType(format)
     private val hashAlgorithm = HashAlgorithm.SHA_256
@@ -34,8 +36,8 @@ class SdJwtCredentialCreatorV1(
 
         val sdJwtIssuer = NimbusSdJwtOps.issuer(
             sdJwtFactory = SdJwtFactory(hashAlgorithm = hashAlgorithm),
-            signer = sdJwtSigner.signer(),
-            signAlgorithm = sdJwtSigner.algorithm(),
+            signer = sdJwtSigner.signer,
+            signAlgorithm = sdJwtSigner.algorithm,
             jwsHeaderCustomization = {
                 sdJwtSigner.customizeHeader(this)
                 type(joseType)
@@ -52,10 +54,40 @@ class SdJwtCredentialCreatorV1(
             .personalData(data)
             .build()
 
-        val serialized = with(NimbusSdJwtOps) {
-            runBlocking { sdJwtIssuer.issue(disclosableObject) }.getOrThrow().serialize()
+        return runBlocking { sdJwtIssuer.issue(disclosableObject) }.getOrThrow().serialize()
+    }
+
+    override fun create(
+        data: PIDIdentityData,
+        bindingKeyAndStatusReferences: List<PidBindingKeyAndStatusReference>,
+        validity: CredentialCreator.Validity
+    ): List<String> {
+        val sdJwtSigner = SdJwtBulkSigner(signer)
+
+        val sdJwtIssuer = NimbusBulkSigner.issuer(
+            sdJwtFactory = SdJwtFactory(hashAlgorithm = hashAlgorithm),
+            signer = sdJwtSigner.signer,
+            signAlgorithm = sdJwtSigner.algorithm,
+            jwsHeaderCustomization = {
+                sdJwtSigner.customizeHeader(this)
+                type(joseType)
+            }
+        )
+
+        val validFrom = validity.validFrom
+        val validUntil = validity.validUntil
+
+        val disclosableObjects = bindingKeyAndStatusReferences.map { bs ->
+            val holderBindingKey = bs.holderBindingKey
+            val status = bs.statusReference
+            SdJwtPIDBuilder()
+                .defaultClaims(vct, issuer, holderBindingKey, status)
+                .validity(validFrom, validUntil)
+                .issuingCountry(ISO3166_1Alpha2CountryCode.DE)
+                .personalData(data)
+                .build()
         }
 
-        return serialized
+        return runBlocking { sdJwtIssuer.issue(disclosableObjects) }.getOrThrow().map { it.serialize() }
     }
 }

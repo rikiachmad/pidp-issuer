@@ -15,8 +15,7 @@ import com.nimbusds.jose.crypto.ECDHEncrypter;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
 import de.bdr.pidp.issuer.base.PidServerException;
-import de.bdr.pidp.issuer.issuance.openid4vci.service.domain.CredentialResponseEncryptionResult;
-import de.bdr.pidp.issuer.issuance.openid4vci.service.domain.CredentialResult;
+import de.bdr.pidp.issuer.issuance.openid4vci.service.domain.EncryptionParams;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.NullMarked;
@@ -38,18 +37,17 @@ public class IssuanceResponseFactory {
     private static final String CREDENTIALS = "credentials";
     private static final String CREDENTIAL = "credential";
 
-    public static ResponseEntity<JsonNode> createCredentialResponse(CredentialResult credentialResult) {
-        ObjectNode jsonBody = buildJsonBody(credentialResult.serializedCredentials());
-
+    public static ResponseEntity<JsonNode> createCredentialResponse(List<String> credentials) {
+        var jsonBody = buildJsonBody(credentials);
         return ResponseEntity
             .status(HttpStatus.OK)
             .body(jsonBody);
     }
 
-    public static ResponseEntity<String> createEncryptedCredentialResponse(CredentialResponseEncryptionResult credentialResult) {
-        var jsonPayload = buildJsonBody(credentialResult.serializedCredentials());
-        var stringPayload = jsonPayload.toString();
-        var encryptedBody = generateEncryptedJWT(credentialResult.resEncKAKey(), credentialResult.resEncAlgorithm(), credentialResult.encMethod(), stringPayload);
+    public static ResponseEntity<String> createEncryptedCredentialResponse(List<String> credentials, EncryptionParams encryptionParams) {
+        var jsonBody = buildJsonBody(credentials);
+        var stringPayload = jsonBody.toString();
+        var encryptedBody = generateEncryptedJWT(encryptionParams.resEncKAKey(), encryptionParams.resEncAlgorithm(), encryptionParams.encMethod(), stringPayload);
 
         return ResponseEntity
             .status(HttpStatus.OK)
@@ -65,7 +63,7 @@ public class IssuanceResponseFactory {
         return jsonBody;
     }
 
-    public static JWEObject generateEncryptedJWT(JWK encryptionKAKey, JWEAlgorithm alg, EncryptionMethod encMethod, String payload) {
+    private static JWEObject generateEncryptedJWT(JWK encryptionKAKey, JWEAlgorithm alg, EncryptionMethod encMethod, String payload) {
         var header = new JWEHeader.Builder(alg, encMethod)
             .keyID(encryptionKAKey.getKeyID())
             .build();

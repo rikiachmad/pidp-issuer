@@ -19,6 +19,10 @@ import org.springframework.web.client.RestClientException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +46,7 @@ class StatusListAdapterTest {
     private StatusListServiceConfiguration configuration;
 
     private final JsonMapper jsonMapper = new JsonMapper();
+    private final Instant exp = Instant.now().plus(60, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);
 
     @ParameterizedTest
     @ValueSource(ints = {1, 2})
@@ -53,7 +58,7 @@ class StatusListAdapterTest {
         );
         var references = new References(statusReferences.subList(0, amount));
 
-        mockServer.expect(requestTo(getExpectedRequestUri(amount)))
+        mockServer.expect(requestTo(getExpectedRequestUri(amount, exp)))
             .andExpect(method(HttpMethod.POST))
             .andExpect(header("x-api-key", configuration.getApiKey()))
             .andRespond(withSuccess(
@@ -62,7 +67,7 @@ class StatusListAdapterTest {
             ));
 
         // When
-        var result = statusListAdapter.acquireFreeIndices(amount);
+        var result = statusListAdapter.acquireFreeIndices(amount, exp);
 
         // Then
         assertThat(result).hasSize(amount);
@@ -76,11 +81,11 @@ class StatusListAdapterTest {
     @Test
     void shouldNotGetReferenceOnServerError() {
         // Given
-        mockServer.expect(requestTo(getExpectedRequestUri(1)))
+        mockServer.expect(requestTo(getExpectedRequestUri(1, exp)))
             .andRespond(withGatewayTimeout());
 
         // When, Then
-        assertThatThrownBy(() -> statusListAdapter.acquireFreeIndices(1))
+        assertThatThrownBy(() -> statusListAdapter.acquireFreeIndices(1, exp))
             .isInstanceOf(PidServerException.class)
             .hasMessage("Could not acquire free index from status list service")
             .hasCauseInstanceOf(RestClientException.class);
@@ -89,15 +94,16 @@ class StatusListAdapterTest {
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void shouldNotGetReferenceOnInvalidValues(int amount) {
-        assertThatThrownBy(() -> statusListAdapter.acquireFreeIndices(amount))
+        assertThatThrownBy(() -> statusListAdapter.acquireFreeIndices(amount, exp))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
-    private String getExpectedRequestUri(int amount) {
-        return "%s/pools/%s/new-references?amount=%d".formatted(
+    private String getExpectedRequestUri(int amount, Instant expiration) {
+        return "%s/pools/%s/new-references?amount=%d&expiration=%s".formatted(
             configuration.getBaseUrl(),
             configuration.getPoolId(),
-            amount
+            amount,
+            URLEncoder.encode(expiration.toString(), StandardCharsets.UTF_8)
         );
     }
 }

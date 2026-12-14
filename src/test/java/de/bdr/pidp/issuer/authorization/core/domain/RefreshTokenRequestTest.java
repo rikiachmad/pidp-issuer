@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 class RefreshTokenRequestTest {
 
     private static final Map<String, String> VALID_PARAMS = RequestUtil.getValidRefreshTokenRequestParams();
-    private static final Map<String, List<String>> VALID_HEADERS = TestUtils.getClientAttestationHeaders();
+    private static final Map<String, List<String>> VALID_HEADERS = TestUtils.getClientAttestationHeaders("challengeDummy");
 
     @Test
     void processHappyFlow() {

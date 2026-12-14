@@ -16,4 +16,8 @@ public interface CredentialSigner {
      * @return a concat encoded signature of the input
      */
     byte[] sign(byte[] data);
+
+    default List<byte[]> bulkSign(List<byte[]> data) {
+        return data.stream().map(this::sign).toList();
+    }
 }

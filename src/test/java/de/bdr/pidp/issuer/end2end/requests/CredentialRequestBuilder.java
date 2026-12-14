@@ -5,15 +5,13 @@
 package de.bdr.pidp.issuer.end2end.requests;
 
 import com.nimbusds.jose.EncryptionMethod;
-import com.nimbusds.jose.JWSObject;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.oauth2.sdk.token.DPoPAccessToken;
 import com.nimbusds.openid.connect.sdk.Nonce;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialConfigurationID;
-import de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.requests.SupportedProofTypes;
-import de.bdr.pidp.issuer.testdata.ClientIds;
+import de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.requests.ProofType;
 import de.bdr.pidp.issuer.testdata.TestConfig;
 import de.bdr.pidp.issuer.testdata.TestUtils;
 import org.springframework.http.HttpMethod;
@@ -21,10 +19,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.net.URI;
 import java.text.ParseException;
-import java.time.Instant;
-import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
 
 import static de.bdr.pidp.issuer.testdata.TestUtils.DPOP_SCHEME;
 
@@ -39,7 +34,11 @@ public class CredentialRequestBuilder extends RequestBuilder<CredentialRequestBu
     }
 
     public static CredentialRequestBuilder validSdJwtV3(String dpopNonce, String accessToken) {
-        return valid(dpopNonce, accessToken, CredentialConfigurationID.SD_JWT_V3_BETA);
+        return valid(dpopNonce, accessToken, CredentialConfigurationID.SD_JWT_V3);
+    }
+
+    public static CredentialRequestBuilder validSdJwtV4(String dpopNonce, String accessToken) {
+        return valid(dpopNonce, accessToken, CredentialConfigurationID.SD_JWT_V4);
     }
 
     public static CredentialRequestBuilder validMdoc(String dpopNonce, String accessToken) {
@@ -51,7 +50,11 @@ public class CredentialRequestBuilder extends RequestBuilder<CredentialRequestBu
     }
 
     public static CredentialRequestBuilder validMdocV3(String dpopNonce, String accessToken) {
-        return valid(dpopNonce, accessToken, CredentialConfigurationID.MSO_MDOC_V3_BETA);
+        return valid(dpopNonce, accessToken, CredentialConfigurationID.MSO_MDOC_V3);
+    }
+
+    public static CredentialRequestBuilder validMdocV4(String dpopNonce, String accessToken) {
+        return valid(dpopNonce, accessToken, CredentialConfigurationID.MSO_MDOC_V4);
     }
 
     private static CredentialRequestBuilder valid(String dpopNonce, String accessToken, CredentialConfigurationID id) {
@@ -87,13 +90,6 @@ public class CredentialRequestBuilder extends RequestBuilder<CredentialRequestBu
     public CredentialRequestBuilder withKeyAttestationProofs(String jwtNonce, int nrKeys) {
         var jwt = TestUtils.getValidKeyAttestationJwt(jwtNonce, nrKeys);
         var body = buildAttestationProofsBody(jwt);
-        withJsonBody(body);
-        return this;
-    }
-
-    public CredentialRequestBuilder withProofs(String jwtNonce, int count) {
-        var jwts = IntStream.range(0, count).mapToObj(_ -> TestUtils.buildProofJwt(ClientIds.validClientIdForSelfSigned().toString(), getAudience(), Instant.now(), jwtNonce)).toList();
-        var body = buildProofsBody(jwts);
         withJsonBody(body);
         return this;
     }
@@ -136,18 +132,10 @@ public class CredentialRequestBuilder extends RequestBuilder<CredentialRequestBu
         return this;
     }
 
-    private ObjectNode buildProofsBody(List<SignedJWT> jwts) {
-        var body = objectMapper.createObjectNode();
-        var proofs = body.putObject("proofs");
-        var jwtArr = proofs.putArray(SupportedProofTypes.JWT.getValue());
-        jwts.stream().map(JWSObject::serialize).forEach(jwtArr::add);
-        return body;
-    }
-
     private ObjectNode buildAttestationProofsBody(SignedJWT jwt) {
         var body = objectMapper.createObjectNode();
         var proof = body.putObject("proofs");
-        var jwtArr = proof.putArray(SupportedProofTypes.ATTESTATION.getValue());
+        var jwtArr = proof.putArray(ProofType.ATTESTATION.getValue());
         jwtArr.add(jwt.serialize());
         return body;
     }

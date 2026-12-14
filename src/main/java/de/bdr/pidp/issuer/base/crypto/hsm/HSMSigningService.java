@@ -12,20 +12,28 @@ import de.bdr.pidp.issuer.base.KeyNotFoundException;
 import de.bdr.pidp.issuer.base.PidServerException;
 import de.bdr.pidp.issuer.base.crypto.KeyID;
 import de.bdr.pidp.issuer.base.crypto.VersionedKeyID;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class HSMSigningService {
     private static final int SIGN_MECHANISM_PARAMETER = 0;
+    private static final byte[][] BYTE_ARRAY = new byte[0][];
+    private static final int MAX_HASHES_PER_BULK_SIGN = 16;
 
-    private final HSMAuthenticationService authService;
+    private final HSMConnectionProvider connection;
+    private final Map<VersionedKeyID, CryptoServerCXI.Key> keyCache = new ConcurrentHashMap<>();
 
-    HSMSigningService(HSMAuthenticationService authService) {
-        this.authService = authService;
+    HSMSigningService(HSMConnectionProvider connection) {
+        this.connection = connection;
     }
 
     public HSMKeyAttributes getLatestVersionKeyAttributes(KeyID keyID) {
@@ -35,16 +43,21 @@ public class HSMSigningService {
         return new HSMKeyAttributes(new VersionedKeyID(keyID, attributes.getSpecifier()), getJWSAlgorithm(attributes));
     }
 
-    public byte[] getCertificate(VersionedKeyID keyID) {
-        try {
-            authService.ensureAuthenticated();
+    public List<HSMKeyAttributes> getAllKeyAttributes() {
+        return getKeyAttributes(null).stream()
+            .map(k -> {
+                try {
+                    return new HSMKeyAttributes(new VersionedKeyID(new KeyID(k.getName()), k.getSpecifier()), getJWSAlgorithm(k));
+                } catch (CryptoServerException e) {
+                    throw new HSMKeyException(e);
+                }
+            }).toList();
+    }
 
-            var keyAttributes = constructKeyAttributes(keyID);
-            CryptoServerCXI.Key key = authService.getCxi().findKey(keyAttributes);
-            if (key == null) {
-                throw new KeyNotFoundException("Key by the given keyID not found");
-            }
-            var attributes = authService.getCxi().getKeyAttributes(key, true);
+    protected byte[] getCertificate(VersionedKeyID keyID) {
+        try {
+            var key = findKey(keyID);
+            var attributes = connection.execute(cxi -> cxi.getKeyAttributes(key, true));
             var cert = attributes.getCertificate();
             if (cert == null || cert.length == 0) {
                 throw new HSMKeyException("Key does not contain certificate");
@@ -66,26 +79,38 @@ public class HSMSigningService {
 
     public byte[] sign(VersionedKeyID keyID, byte[] hash) {
         try {
-            authService.ensureAuthenticated();
-
-            var keyAttributes = constructKeyAttributes(keyID);
-            CryptoServerCXI.Key key = authService.getCxi().findKey(keyAttributes);
-            if (key == null) {
-                throw new KeyNotFoundException("Key by the given keyID not found");
-            }
-
-            return authService.getCxi().sign(key, SIGN_MECHANISM_PARAMETER, hash);
+            var key = findKey(keyID);
+            return connection.execute(cxi -> cxi.sign(key, SIGN_MECHANISM_PARAMETER, hash));
         } catch (CryptoServerException | IOException e) {
             throw new HSMKeyException(e);
         }
     }
 
-    private List<CryptoServerCXI.KeyAttributes> getKeyAttributes(KeyID kid) {
+    public List<byte[]> bulkSign(VersionedKeyID keyID, List<byte[]> hashes) {
         try {
-            authService.ensureAuthenticated();
+            CryptoServerCXI.Key key = findKey(keyID);
 
+            var signatures = connection.execute(cxi -> {
+                List<byte[]> results = new ArrayList<>(hashes.size());
+                for (int i = 0; i < hashes.size(); i += MAX_HASHES_PER_BULK_SIGN) {
+                    int end = Math.min(i + MAX_HASHES_PER_BULK_SIGN, hashes.size());
+                    byte[][] data = hashes.subList(i, end).toArray(BYTE_ARRAY);
+                    byte[][] bytes = cxi.bulkSign(key, SIGN_MECHANISM_PARAMETER, data);
+
+                    results.addAll(Arrays.asList(bytes));
+                }
+                return results;
+            });
+            return Collections.unmodifiableList(signatures);
+        } catch (CryptoServerException | IOException e) {
+            throw new HSMKeyException(e);
+        }
+    }
+
+    private List<CryptoServerCXI.KeyAttributes> getKeyAttributes(@Nullable KeyID kid) {
+        try {
             var searchAttributes = constructKeyAttributes(kid);
-            var attributes = authService.getCxi().listKeys(searchAttributes);
+            var attributes = connection.execute(cxi -> cxi.listKeys(searchAttributes));
 
             return Arrays.stream(attributes).toList();
         } catch (CryptoServerException | IOException e) {
@@ -100,10 +125,12 @@ public class HSMSigningService {
         return keyAttributes;
     }
 
-    private CryptoServerCXI.KeyAttributes constructKeyAttributes(KeyID kid) throws CryptoServerException {
+    private CryptoServerCXI.KeyAttributes constructKeyAttributes(@Nullable KeyID kid) throws CryptoServerException {
         var keyAttributes = new CryptoServerCXI.KeyAttributes();
-        keyAttributes.setName(kid.value());
-        keyAttributes.setGroup(authService.getGroup());
+        if (kid != null) {
+            keyAttributes.setName(kid.value());
+        }
+        keyAttributes.setGroup(connection.getGroup());
 
         return keyAttributes;
     }
@@ -118,5 +145,30 @@ public class HSMSigningService {
             case 512 -> JWSAlgorithm.ES512;
             default -> throw new HSMKeyException("Unsupported HSM key size");
         };
+    }
+
+    private CryptoServerCXI.Key findKey(VersionedKeyID keyID) {
+        return keyCache.computeIfAbsent(keyID, id -> {
+            CryptoServerCXI.KeyAttributes keyAttributes;
+            try {
+                keyAttributes = constructKeyAttributes(id);
+            } catch (CryptoServerException e) {
+                throw new HSMKeyException(e);
+            }
+
+            CryptoServerCXI.Key key;
+            try {
+                key = connection.executeNullable(cxi -> cxi.findKey(keyAttributes));
+            } catch (CryptoServerException e) {
+                // thrown when CryptoServerCXI is configured as cluster (hsm.cxi-devices property with more than one device)
+                throw new KeyNotFoundException("Key by the given keyID not found: " + e.getMessage());
+            } catch (IOException e) {
+                throw new HSMKeyException(e);
+            }
+            if (key == null) {
+                throw new KeyNotFoundException("Key by the given keyID not found");
+            }
+            return key;
+        });
     }
 }

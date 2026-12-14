@@ -30,12 +30,16 @@ import com.nimbusds.oauth2.sdk.id.JWTID;
 import com.nimbusds.oauth2.sdk.token.DPoPAccessToken;
 import com.nimbusds.openid.connect.sdk.Nonce;
 import de.bdr.pidp.issuer.base.RandomUtil;
+import de.bdr.pidp.issuer.base.jwt.ClientStatusRef;
 import de.bdr.pidp.issuer.base.jwt.StatusListRef;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpMethod;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
 import java.security.NoSuchAlgorithmException;
@@ -48,7 +52,9 @@ import java.security.cert.X509Certificate;
 import java.security.interfaces.ECPrivateKey;
 import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.text.ParseException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
@@ -106,7 +112,7 @@ public class TestUtils {
     public static final Set<X509Certificate> CLIENT_ATTESTATION_TRUST_ANCHOR_CHAIN_CA = Set.of(CLIENT_CERTIFICATE_CHAIN.getLast());
     public static final Set<X509Certificate> CLIENT_ATTESTATION_TRUST_ANCHORS = Set.of(CLIENT_CERTIFICATE_CHAIN.getLast(), CLIENT_CERTIFICATE_SELF_SIGNED.getLast());
 
-    public static final StatusListRef CLIENT_ATTESTATION_STATUS_LIST_REF = new StatusListRef(URI.create("http://bdr.de/pidp/dummy-status-list"), 10);
+    public static final ClientStatusRef CLIENT_ATTESTATION_CLIENT_STATUS_REF = new ClientStatusRef(new StatusListRef(URI.create("http://bdr.de/pidp/dummy-status-list"), 10), Instant.now().plus(15, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
 
     // device / client instance
     public static final ECKey DEVICE_KEY_PAIR = generateEcKey();
@@ -309,29 +315,15 @@ public class TestUtils {
         return buildJWT(claims, type, RELYING_PARTY_KEY_PAIR);
     }
 
-    /**
-     * @return proof with different public key in header
-     */
-    public static SignedJWT buildInvalidProofJwt(ECKey deviceKeyPair, String issuer, String audience, Instant issueTime, String nonce) {
-        var claims = new JWTClaimsSet.Builder()
-            .issuer(issuer)
-            .audience(audience)
-            .issueTime(Date.from(issueTime))
-            .claim("nonce", nonce)
-            .build();
-
-        return buildJWT(claims, JWT_PROOF_TYPE, deviceKeyPair, DIFFERENT_KEY_PAIR.toPublicJWK());
-    }
-
     // -------------------------------- Client Attestation -------------------------------------------------------------
-    public static Map<String, List<String>> getClientAttestationHeaders() {
+    public static Map<String, List<String>> getClientAttestationHeaders(String challenge) {
         return Map.of("oauth-client-attestation", List.of(getValidClientAttestationJwt().serialize()),
-            "oauth-client-attestation-pop", List.of(getValidClientAttestationPopJwt().serialize()));
+            "oauth-client-attestation-pop", List.of(getValidClientAttestationPopJwt(challenge).serialize()));
     }
 
     public static JWTClaimsSet.Builder getClientAttestationClaimsBuilderWithDefaults() {
         var now = Instant.now();
-        var status = CLIENT_ATTESTATION_STATUS_LIST_REF.toJWTClaim();
+        var status = CLIENT_ATTESTATION_CLIENT_STATUS_REF.toJWTClaim();
         return new JWTClaimsSet.Builder()
             .issuer("http://unique.wallet.identifier")
             .subject(ClientIds.validClientIdForSelfSigned().toString())
@@ -376,11 +368,6 @@ public class TestUtils {
             builder.claim("challenge", challenge);
         }
         return builder;
-    }
-
-    public static SignedJWT getValidClientAttestationPopJwt() {
-        var claims = getClientAttestationPoPClaimsBuilderWithDefaults(null).build();
-        return buildJWT(claims, CLIENT_ATTESTATION_POP_TYPE, DEVICE_KEY_PAIR);
     }
 
     public static SignedJWT getValidClientAttestationPopJwt(String challenge) {
@@ -517,6 +504,15 @@ public class TestUtils {
                 throw new RuntimeException(e);
             }
         }).toList();
+    }
+
+    public static SignedJWT readJWT(String resourcePath) {
+        try {
+            var content = new ClassPathResource(resourcePath).getContentAsString(Charset.defaultCharset());
+            return SignedJWT.parse(content);
+        } catch (IOException | ParseException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private static String removeBeginEnd(String pem) {

@@ -71,7 +71,7 @@ public class AuthorizationService {
             URL samlAuthRequestUrl = authorizationHandler.processAuthRequest(authorizeAuthSession);
 
             authorizeResult = new AuthorizeResult(samlAuthRequestUrl);
-            authorizeAuthSession.setNextExpectedRequest(Requests.FINISH_AUTHORIZATION_REQUEST);
+            authorizeAuthSession.setNextExpectedRequest(Requests.AUTHORIZATION_REQUEST.getNext());
         } finally {
             authorizeDataPortOut.save(authorizeAuthSession);
         }
@@ -89,7 +89,7 @@ public class AuthorizationService {
             String redirectUri = finishAuthorizationHandler.processFinishAuthRequest(request, finishAuthorizationAuthSession);
 
             finishAuthorizationResult = new FinishAuthorizationResult(redirectUri, nonce);
-            finishAuthorizationAuthSession.setNextExpectedRequest(Requests.TOKEN_REQUEST);
+            finishAuthorizationAuthSession.setNextExpectedRequest(Requests.FINISH_AUTHORIZATION_REQUEST.getNext());
         } catch (OAuthException | IdentificationFailedException | PidServerException e) {
             throw new FinishAuthException(finishAuthorizationAuthSession.getRedirectUri(), finishAuthorizationAuthSession.getState(), e);
         } finally {

@@ -59,7 +59,7 @@ class AuthorizationHandlerTest {
     private AuthorizationConfiguration getAuthConfig(String hostname) throws MalformedURLException {
         var config = new AuthorizationConfiguration();
         config.setAccessTokenLifetime(Duration.ofSeconds(60));
-        config.setAuthorizationCodeLifetime(Duration.ofSeconds(60));
+        config.setAuthorizationCodeLifetime(Duration.ofSeconds(300));
         config.setRequestUriLifetime(Duration.ofSeconds(60));
         config.setPopNonceLifetime(Duration.ofSeconds(60));
         config.setProofTimeTolerance(Duration.ofSeconds(60));

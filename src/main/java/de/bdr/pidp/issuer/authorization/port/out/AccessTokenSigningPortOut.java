@@ -13,8 +13,8 @@ import de.bdr.pidp.issuer.base.crypto.VersionedKeyID;
 import java.util.List;
 
 public interface AccessTokenSigningPortOut {
-    KeyAttributes getLatestVersionKeyAttributes(KeyID kid);
-    Base64URL sign(KeyID keyID, byte[] hash);
+    KeyAttributes getSigningKeyAttributes(KeyID kid);
+    Base64URL sign(VersionedKeyID keyID, byte[] hash);
     List<JWK> getPublicKeys(KeyID keyID);
 
     record KeyAttributes(VersionedKeyID keyID, JWSAlgorithm algorithm) {}

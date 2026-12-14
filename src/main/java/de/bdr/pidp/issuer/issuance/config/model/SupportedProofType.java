@@ -11,7 +11,7 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public enum SupportedProofType {
-    JWT("jwt"), ATTESTATION("attestation");
+    ATTESTATION("attestation");
 
     private final String name;
 }

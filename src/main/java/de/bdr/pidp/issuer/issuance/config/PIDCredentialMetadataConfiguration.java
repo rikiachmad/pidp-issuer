@@ -4,6 +4,7 @@
  */
 package de.bdr.pidp.issuer.issuance.config;
 
+import COSE.AlgorithmID;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.Module;
@@ -12,6 +13,7 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.nimbusds.jose.EncryptionMethod;
 import com.nimbusds.jose.JWEAlgorithm;
 import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.oauth2.sdk.Scope;
 import com.nimbusds.oauth2.sdk.id.Issuer;
 import de.bdr.pidp.issuer.issuance.config.model.AttackPotentialResistance;
@@ -27,17 +29,23 @@ import de.bdr.pidp.issuer.issuance.config.model.CredentialRequestEncryptionImpl;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialResponseEncryption;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialResponseEncryptionImpl;
 import de.bdr.pidp.issuer.issuance.config.model.CryptographicBindingMethod;
+import de.bdr.pidp.issuer.issuance.config.model.IssuerInfo;
 import de.bdr.pidp.issuer.issuance.config.model.ProofType;
 import de.bdr.pidp.issuer.issuance.config.model.ProofTypeImpl;
+import de.bdr.pidp.issuer.issuance.config.model.RegistrationCertIssuerInfo;
 import de.bdr.pidp.issuer.issuance.config.model.RequestEncryptionJWKSupplier;
 import de.bdr.pidp.issuer.issuance.config.model.SupportedProofType;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.Resource;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.Charset;
+import java.text.ParseException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,10 +69,12 @@ class PIDCredentialMetadataConfiguration {
         var ccSupported = buildCredentialConfigurationsSupported(configuration.getSupportedConfigurationIds());
         var cm = new CredentialIssuerMetadataImpl(iss, cEndpoint, ccSupported);
         cm.nonceEndpoint(URI.create(issuerUrl + "/nonce"));
-        var reqEnc = credentialRequestEncryption(jwkSupplier);
+        var reqEnc = credentialRequestEncryption(jwkSupplier, configuration.isCredentialResponseEncRequired());
         cm.credentialRequestEncryption(reqEnc);
-        var resEnc = credentialResponseEncryption();
+        var resEnc = credentialResponseEncryption(configuration.isCredentialResponseEncRequired());
         cm.credentialResponseEncryption(resEnc);
+        var issInf = buildIssuerInfo(configuration.getRegistrationCertPath());
+        cm.issuerInfo(issInf);
         var batch = new CredentialIssuerMetadataImpl.BatchCredentialIssuance(configuration.getBatchIssuanceMaxSize());
         cm.batchCredentialIssuance(batch);
         var displays = loadIssuerDisplays();
@@ -73,28 +83,36 @@ class PIDCredentialMetadataConfiguration {
         return cm;
     }
 
-    private static CredentialRequestEncryption credentialRequestEncryption(RequestEncryptionJWKSupplier jwkSupplier) {
-        return new CredentialRequestEncryptionImpl(jwkSupplier, List.of(EncryptionMethod.A256GCM), false);
+    private static CredentialRequestEncryption credentialRequestEncryption(RequestEncryptionJWKSupplier jwkSupplier, boolean encryptionRequired) {
+        return new CredentialRequestEncryptionImpl(jwkSupplier, List.of(EncryptionMethod.A256GCM), encryptionRequired);
     }
 
-    private static CredentialResponseEncryption credentialResponseEncryption() {
-        return new CredentialResponseEncryptionImpl(List.of(JWEAlgorithm.ECDH_ES), List.of(EncryptionMethod.A256GCM), false);
+    private static CredentialResponseEncryption credentialResponseEncryption(boolean encryptionRequired) {
+        return new CredentialResponseEncryptionImpl(List.of(JWEAlgorithm.ECDH_ES), List.of(EncryptionMethod.A256GCM), encryptionRequired);
     }
 
-    private Map<CredentialConfigurationID, CredentialConfiguration> buildCredentialConfigurationsSupported(List<CredentialConfigurationID> supportedConfigurationIDs) {
+    private List<IssuerInfo> buildIssuerInfo(@Nullable Resource registrationCert) {
+        var issuerInfos = new ArrayList<IssuerInfo>();
+        if (registrationCert != null) {
+            var jwt = loadRegistrationCert(registrationCert);
+            issuerInfos.add(new RegistrationCertIssuerInfo(jwt));
+        }
+        return issuerInfos;
+    }
+
+    private Map<CredentialConfigurationID, CredentialConfiguration<?>> buildCredentialConfigurationsSupported(List<CredentialConfigurationID> supportedConfigurationIDs) {
         var metadataMap = loadCredentialMetadata();
         return supportedConfigurationIDs.stream().collect(Collectors.toMap(c -> c, c -> switch (c) {
-            case SD_JWT_V1, SD_JWT_V2, SD_JWT_V3_BETA -> sdJwtCredentialConfiguration(metadataMap.get(c.getName()));
-            case MSO_MDOC_V1, MSO_MDOC_V2, MSO_MDOC_V3_BETA -> mdocCredentialConfiguration(metadataMap.get(c.getName()));
+            case SD_JWT_V1, SD_JWT_V2, SD_JWT_V3, SD_JWT_V4 -> sdJwtCredentialConfiguration(metadataMap.get(c.getName()));
+            case MSO_MDOC_V1, MSO_MDOC_V2, MSO_MDOC_V3, MSO_MDOC_V4 -> mdocCredentialConfiguration(metadataMap.get(c.getName()));
         }, (c, _) -> c, LinkedHashMap::new)); // LinkedHashMap to keep the order of configured credential configurations
     }
 
-    private static CredentialConfiguration sdJwtCredentialConfiguration(@Nullable CredentialMetadata credentialMetadata) {
+    private static CredentialConfiguration.SdJwt sdJwtCredentialConfiguration(@Nullable CredentialMetadata credentialMetadata) {
         var cc = new CredentialConfigurationImpl.SdJwt(FORMAT_SD_JWT, VCT);
         cc.scope(SCOPE);
         cc.credentialSigningAlgValuesSupported(List.of(JWSAlgorithm.ES256));
         cc.cryptographicBinding(List.of(CryptographicBindingMethod.JWK), Map.of(
-            SupportedProofType.JWT, jwtProofType(),
             SupportedProofType.ATTESTATION, attestationProofType()
         ));
         if (credentialMetadata != null) {
@@ -103,22 +121,17 @@ class PIDCredentialMetadataConfiguration {
         return cc;
     }
 
-    private static CredentialConfiguration mdocCredentialConfiguration(@Nullable CredentialMetadata credentialMetadata) {
+    private static CredentialConfiguration.Mdoc mdocCredentialConfiguration(@Nullable CredentialMetadata credentialMetadata) {
         var cc = new CredentialConfigurationImpl.Mdoc(FORMAT_MDOC, DOCTYPE);
         cc.scope(SCOPE);
-        cc.credentialSigningAlgValuesSupported(List.of(JWSAlgorithm.ES256));
+        cc.credentialSigningAlgValuesSupported(List.of(AlgorithmID.ECDSA_256, AlgorithmID.ESP256));
         cc.cryptographicBinding(List.of(CryptographicBindingMethod.COSE_KEY), Map.of(
-            SupportedProofType.JWT, jwtProofType(),
             SupportedProofType.ATTESTATION, attestationProofType()
         ));
         if (credentialMetadata != null) {
             cc.credentialMetadata(credentialMetadata);
         }
         return cc;
-    }
-
-    private static ProofType jwtProofType() {
-        return new ProofTypeImpl(List.of(JWSAlgorithm.ES256));
     }
 
     private static ProofType attestationProofType() {
@@ -128,6 +141,20 @@ class PIDCredentialMetadataConfiguration {
         kar.userAuthentication(List.of(AttackPotentialResistance.ISO_18045_HIGH));
         pt.keyAttestationsRequired(kar);
         return pt;
+    }
+
+    private SignedJWT loadRegistrationCert(Resource resource) {
+        if (!resource.exists()) {
+            throw new IllegalStateException("Registration cert does not exist at given location");
+        }
+        try {
+            String unparsedJWT = resource.getContentAsString(Charset.defaultCharset());
+            return SignedJWT.parse(unparsedJWT);
+        } catch (IOException e) {
+            throw new IllegalStateException("Registration cert cannot be loaded", e);
+        } catch (ParseException e) {
+            throw new IllegalStateException("Registration cert cannot be parsed", e);
+        }
     }
 
     private List<CredentialIssuerMetadata.Display> loadIssuerDisplays() {

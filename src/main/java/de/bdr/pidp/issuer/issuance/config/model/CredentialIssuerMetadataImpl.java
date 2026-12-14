@@ -6,6 +6,7 @@ package de.bdr.pidp.issuer.issuance.config.model;
 
 import com.nimbusds.oauth2.sdk.id.Issuer;
 import com.nimbusds.oauth2.sdk.util.OrderedJSONObject;
+import de.bdr.pidp.issuer.base.JSONRepresentation;
 import lombok.Data;
 import lombok.experimental.Accessors;
 import net.minidev.json.JSONObject;
@@ -23,7 +24,7 @@ public class CredentialIssuerMetadataImpl implements CredentialIssuerMetadata {
 
     private final Issuer credentialIssuer;
     private final URI credentialEndpoint;
-    private final Map<CredentialConfigurationID, CredentialConfiguration> credentialConfigurationsSupported;
+    private final Map<CredentialConfigurationID, CredentialConfiguration<?>> credentialConfigurationsSupported;
 
     @Nullable
     private URI nonceEndpoint;
@@ -31,6 +32,8 @@ public class CredentialIssuerMetadataImpl implements CredentialIssuerMetadata {
     private CredentialRequestEncryption credentialRequestEncryption;
     @Nullable
     private CredentialResponseEncryption credentialResponseEncryption;
+    @Nullable
+    private List<IssuerInfo> issuerInfo;
     @Nullable
     private BatchCredentialIssuance batchCredentialIssuance;
     @Nullable
@@ -56,6 +59,9 @@ public class CredentialIssuerMetadataImpl implements CredentialIssuerMetadata {
         }
         if (credentialResponseEncryption != null) {
             o.put("credential_response_encryption", credentialResponseEncryption.toJSONObject());
+        }
+        if (issuerInfo != null) {
+            o.put("issuer_info", JSONRepresentation.toJSONArray(issuerInfo));
         }
         if (batchCredentialIssuance != null) {
             o.put("batch_credential_issuance", batchCredentialIssuance.toJSONObject());

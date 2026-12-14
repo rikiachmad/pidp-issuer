@@ -9,5 +9,6 @@ import de.bdr.pidp.issuer.authorization.core.domain.data.TokenAuthSession;
 
 public interface TokenDataPortOut {
     TokenAuthSession loadByAuthorizationCode(String authorizationCode);
+    boolean markAuthorizationCodeAsConsumed(String authorizationCode);
     void save(AuthSessionView authSessionView);
 }

@@ -45,13 +45,6 @@ class ClientAttestationPoPClaimsVerifierTest {
     }
 
     @Test
-    void successWithoutChallenge() {
-        var claims = TestUtils.getClientAttestationPoPClaimsBuilderWithDefaults(null).build();
-
-        assertThatNoException().isThrownBy(() -> verifier.verify(claims, context));
-    }
-
-    @Test
     void successWithoutChallengeCheck() {
         var contextWithoutChallengeCheck = new ClientAttestationSecurityContext(
             TestUtils.CLIENT_ATTESTATION_TRUST_ANCHOR_SELF_SIGNED,
@@ -209,6 +202,16 @@ class ClientAttestationPoPClaimsVerifierTest {
         assertThatThrownBy(() -> verifier.verify(claims, context))
             .isInstanceOf(BadJWTException.class)
             .hasMessage("JWT JWTID empty");
+    }
+
+    @Test
+    void missingChallenge() {
+        var claims = TestUtils.getClientAttestationPoPClaimsBuilderWithDefaults(null)
+            .build();
+
+        assertThatThrownBy(() -> verifier.verify(claims, context))
+            .isInstanceOf(MissingChallengeException.class)
+            .hasMessage("Missing JWT challenge (challenge) claim");
     }
 
     @Test

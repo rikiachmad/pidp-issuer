@@ -18,6 +18,7 @@ import com.nimbusds.openid.connect.sdk.Nonce;
 import de.bdr.pidp.issuer.authorization.core.domain.SeedCredential;
 import de.bdr.pidp.issuer.authorization.core.service.RefreshTokenIssuer;
 import de.bdr.pidp.issuer.authorization.port.out.RefreshTokenLifecyclePortOut;
+import de.bdr.pidp.issuer.base.constants.RefreshTokenClaims;
 import de.bdr.pidp.issuer.base.identitydata.DateOfBirth;
 import de.bdr.pidp.issuer.base.identitydata.DocumentType;
 import de.bdr.pidp.issuer.base.identitydata.IdentityData;
@@ -27,7 +28,7 @@ import de.bdr.pidp.issuer.base.identitydata.StructuredPlace;
 import de.bdr.pidp.issuer.identification.core.model.SeedCredentialData;
 import de.bdr.pidp.issuer.identification.core.seedcredential.SeedCredentialService;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialConfigurationID;
-import de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.requests.SupportedProofTypes;
+import de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.requests.ProofType;
 import de.bdr.pidp.issuer.issuance.policy.PidIdentityDataValidator;
 import de.bdr.pidp.issuer.issuance.policy.ValidIssuanceDecision;
 import de.bdr.pidp.issuer.testdata.ClientIds;
@@ -60,6 +61,7 @@ class IdentityDataValidationForLaterRuleChangesITest extends RestAssuredWebTest 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final String URL_PATH_TOKEN = "/token";
     private static final String URL_PATH_NONCE = "/nonce";
+    private static final String URL_PATH_CHALLENGE = "/challenge";
     private static final String URL_PATH_CREDENTIAL = "/credential";
     private static final URI URI_TOKEN = URI.create(TestConfig.pidiBaseUrl() + URL_PATH_TOKEN);
     private static final URI URI_CREDENTIAL = URI.create(TestConfig.pidiBaseUrl() + URL_PATH_CREDENTIAL);
@@ -84,9 +86,17 @@ class IdentityDataValidationForLaterRuleChangesITest extends RestAssuredWebTest 
         refreshTokenLifecyclePort.registerToken(
             refreshToken.getJWTClaimsSet().getJWTID(),
             refreshToken.getJWTClaimsSet().getSubject(),
+            refreshToken.getJWTClaimsSet().getStringClaim(RefreshTokenClaims.CLIENT_ID),
             refreshToken.getJWTClaimsSet().getExpirationTime().toInstant(),
-            TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF
+            TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF
         );
+        var challenge = given()
+            .when()
+            .post(URL_PATH_CHALLENGE)
+            .then()
+            .assertThat()
+            .status(HttpStatus.OK)
+            .extract().body().jsonPath().getString("attestation_challenge");
 
         var response = given()
             .params(
@@ -97,7 +107,7 @@ class IdentityDataValidationForLaterRuleChangesITest extends RestAssuredWebTest 
                 "Content-Type", "application/x-www-form-urlencoded; charset=utf-8",
                 "dpop", getDpopProofForTokenRequest(null).serialize(),
                 "OAuth-Client-Attestation", TestUtils.getValidClientAttestationJwt().serialize(),
-                "OAuth-Client-Attestation-PoP", TestUtils.getValidClientAttestationPopJwt().serialize())
+                "OAuth-Client-Attestation-PoP", TestUtils.getValidClientAttestationPopJwt(challenge).serialize())
             .when()
             .post(URL_PATH_TOKEN)
             .then()
@@ -112,6 +122,7 @@ class IdentityDataValidationForLaterRuleChangesITest extends RestAssuredWebTest 
             .header("DPoP-Nonce", is(notNullValue()));
 
         String newDpopNonce = response.extract().header("DPoP-Nonce");
+        String newChallenge = response.extract().header("OAuth-Client-Attestation-Challenge");
 
         given()
             .params(
@@ -122,7 +133,7 @@ class IdentityDataValidationForLaterRuleChangesITest extends RestAssuredWebTest 
                 "Content-Type", "application/x-www-form-urlencoded; charset=utf-8",
                 "dpop", getDpopProofForTokenRequest(newDpopNonce).serialize(),
                 "OAuth-Client-Attestation", TestUtils.getValidClientAttestationJwt().serialize(),
-                "OAuth-Client-Attestation-PoP", TestUtils.getValidClientAttestationPopJwt().serialize())
+                "OAuth-Client-Attestation-PoP", TestUtils.getValidClientAttestationPopJwt(newChallenge).serialize())
             .when()
             .post(URL_PATH_TOKEN)
             .then()
@@ -140,9 +151,17 @@ class IdentityDataValidationForLaterRuleChangesITest extends RestAssuredWebTest 
         refreshTokenLifecyclePort.registerToken(
             refreshToken.getJWTClaimsSet().getJWTID(),
             refreshToken.getJWTClaimsSet().getSubject(),
+            refreshToken.getJWTClaimsSet().getStringClaim(RefreshTokenClaims.CLIENT_ID),
             refreshToken.getJWTClaimsSet().getExpirationTime().toInstant(),
-            TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF
+            TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF
         );
+        var challenge = given()
+            .when()
+            .post(URL_PATH_CHALLENGE)
+            .then()
+            .assertThat()
+            .status(HttpStatus.OK)
+            .extract().body().jsonPath().getString("attestation_challenge");
 
         var response = given()
             .params(
@@ -153,7 +172,7 @@ class IdentityDataValidationForLaterRuleChangesITest extends RestAssuredWebTest 
                 "Content-Type", "application/x-www-form-urlencoded; charset=utf-8",
                 "dpop", getDpopProofForTokenRequest(null).serialize(),
                 "OAuth-Client-Attestation", TestUtils.getValidClientAttestationJwt().serialize(),
-                "OAuth-Client-Attestation-PoP", TestUtils.getValidClientAttestationPopJwt().serialize())
+                "OAuth-Client-Attestation-PoP", TestUtils.getValidClientAttestationPopJwt(challenge).serialize())
             .when()
             .post(URL_PATH_TOKEN)
             .then()
@@ -168,6 +187,7 @@ class IdentityDataValidationForLaterRuleChangesITest extends RestAssuredWebTest 
             .header("DPoP-Nonce", is(notNullValue()));
 
         String newDpopNonce = response.extract().header("DPoP-Nonce");
+        String newChallenge = response.extract().header("OAuth-Client-Attestation-Challenge");
         String dpopNonceForCredentialRequest;
         String accessToken;
 
@@ -185,7 +205,7 @@ class IdentityDataValidationForLaterRuleChangesITest extends RestAssuredWebTest 
                     "Content-Type", "application/x-www-form-urlencoded; charset=utf-8",
                     "dpop", getDpopProofForTokenRequest(newDpopNonce).serialize(),
                     "OAuth-Client-Attestation", TestUtils.getValidClientAttestationJwt().serialize(),
-                    "OAuth-Client-Attestation-PoP", TestUtils.getValidClientAttestationPopJwt().serialize())
+                    "OAuth-Client-Attestation-PoP", TestUtils.getValidClientAttestationPopJwt(newChallenge).serialize())
                 .when()
                 .post(URL_PATH_TOKEN)
                 .then()
@@ -206,8 +226,8 @@ class IdentityDataValidationForLaterRuleChangesITest extends RestAssuredWebTest 
         var requestBody = OBJECT_MAPPER.createObjectNode();
         requestBody.put("credential_configuration_id", CredentialConfigurationID.SD_JWT_V2.getName());
         var proofs = requestBody.putObject("proofs");
-        var jwt = TestUtils.buildProofJwt(CLIENT_ID, TestUtils.ISSUER_IDENTIFIER_AUDIENCE, Instant.now(), cNonce);
-        ArrayNode jwtArr = proofs.putArray(SupportedProofTypes.JWT.getValue());
+        var jwt = TestUtils.getValidKeyAttestationJwt(cNonce);
+        ArrayNode jwtArr = proofs.putArray(ProofType.ATTESTATION.getValue());
         jwtArr.add(jwt.serialize());
 
         given()

@@ -27,26 +27,30 @@ public abstract class KeyAttestationVerifier {
 
     protected final DefaultJWTProcessor<KeyAttestationSecurityContext> jwtProcessor;
 
-    protected KeyAttestationVerifier(Set<JWSAlgorithm> signingAlgValuesSupported, List<String> supportedKeyStorage, List<String> supportedUserAuthentication, boolean allowSelfSigned, Duration proofTimeTolerance) {
+    protected KeyAttestationVerifier(Set<JWSAlgorithm> signingAlgValuesSupported, List<String> supportedKeyStorage,
+                                     List<String> supportedUserAuthentication, boolean allowSelfSigned,
+                                     Duration proofTimeTolerance, Set<String> crlCheckDisabledClients) {
         this.signingAlgValuesSupported = signingAlgValuesSupported;
-        jwtProcessor = buildJwtProcessor(signingAlgValuesSupported, supportedKeyStorage, supportedUserAuthentication, allowSelfSigned, (int) proofTimeTolerance.toSeconds());
+        jwtProcessor = buildJwtProcessor(
+            signingAlgValuesSupported, supportedKeyStorage, supportedUserAuthentication, allowSelfSigned, (int) proofTimeTolerance.toSeconds(), crlCheckDisabledClients);
     }
 
-    public abstract List<JWK> verify(SignedJWT jwt, Set<X509Certificate> certs, Collection<String> validatedNonces);
+    public abstract List<JWK> verify(SignedJWT jwt, Set<X509Certificate> certs, Collection<String> validatedNonces, String clientId);
 
     private static DefaultJWTProcessor<KeyAttestationSecurityContext> buildJwtProcessor(
         Set<JWSAlgorithm> signingAlgValuesSupported,
         List<String> supportedKeyStorage,
         List<String> supportedUserAuthentication,
         boolean allowSelfSigned,
-        int proofTimeSeconds
+        int proofTimeSeconds,
+        Set<String> crlCheckDisabledClients
     ) {
         var processor = new DefaultJWTProcessor<KeyAttestationSecurityContext>();
 
         var typeVerifier = new DefaultJOSEObjectTypeVerifier<KeyAttestationSecurityContext>(KEY_ATTESTATION_TYPE);
         processor.setJWSTypeVerifier(typeVerifier);
 
-        var keySelector = new X5CJWSKeySelector<KeyAttestationSecurityContext>(signingAlgValuesSupported, allowSelfSigned);
+        var keySelector = new X5CJWSKeySelector<KeyAttestationSecurityContext>(signingAlgValuesSupported, allowSelfSigned, crlCheckDisabledClients);
         processor.setJWSKeySelector(keySelector);
 
         var claimsVerifier = new KeyAttestationClaimsVerifier(supportedKeyStorage, supportedUserAuthentication, proofTimeSeconds);

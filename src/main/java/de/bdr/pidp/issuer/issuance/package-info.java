@@ -12,7 +12,6 @@
             "base",
             "base :: jwk",
             "base :: jwt",
-            "base :: requests",
             "base :: crypto",
             "base :: crypto-hsm",
             "clientconfiguration",

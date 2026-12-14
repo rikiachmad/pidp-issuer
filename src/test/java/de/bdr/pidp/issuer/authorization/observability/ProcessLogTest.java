@@ -33,7 +33,8 @@ class ProcessLogTest extends RestAssuredWebTest {
 
     @Test
     void processLogPAR(CapturedOutput output) {
-        steps.doPAR();
+        var challenge = steps.doChallenge();
+        steps.doPAR(challenge.attestationChallenge());
 
         assertThat(StringUtils.countMatches(output, "bop.app.category=process")).isEqualTo(2);
         assertThat(output)
@@ -43,7 +44,8 @@ class ProcessLogTest extends RestAssuredWebTest {
 
     @Test
     void processLogPARException(CapturedOutput output) {
-        PushedAuthorizationRequestBuilder.valid(null).withScope("pod").doRequest();
+        var challenge = steps.doChallenge();
+        PushedAuthorizationRequestBuilder.valid(challenge.attestationChallenge()).withScope("pod").doRequest();
 
         assertThat(StringUtils.countMatches(output, "bop.app.category=process")).isEqualTo(2);
         assertThat(output)
@@ -53,7 +55,8 @@ class ProcessLogTest extends RestAssuredWebTest {
 
     @Test
     void processLogAuthorize(CapturedOutput output) {
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         steps.doAuthorize(parResponse.requestUri());
 
         assertThat(StringUtils.countMatches(output, "bop.app.category=process")).isEqualTo(4);
@@ -64,7 +67,8 @@ class ProcessLogTest extends RestAssuredWebTest {
 
     @Test
     void processLogFinishAuth(CapturedOutput output) {
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         steps.doFinishAuthorization(authResponse.issuerState());
 
@@ -76,10 +80,11 @@ class ProcessLogTest extends RestAssuredWebTest {
 
     @Test
     void processLogToken(CapturedOutput output) {
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce());
+        steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce(), parResponse.challenge());
 
         assertThat(StringUtils.countMatches(output, "bop.app.category=process")).isEqualTo(8);
         assertThat(output)
@@ -89,12 +94,14 @@ class ProcessLogTest extends RestAssuredWebTest {
 
     @Test
     void processLogRefreshToken(CapturedOutput output) {
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce());
-        var rtResponse = steps.doRefreshTokenInitRequest(tokenResponse.refreshToken());
-        steps.doRefreshTokenRequest(tokenResponse.refreshToken(), rtResponse.dpopNonce());
+        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce(), parResponse.challenge());
+        var rtChallenge = steps.doChallenge();
+        var rtResponse = steps.doRefreshTokenInitRequest(tokenResponse.refreshToken(), rtChallenge.attestationChallenge());
+        steps.doRefreshTokenRequest(tokenResponse.refreshToken(), rtResponse.dpopNonce(), rtResponse.attestationChallenge());
 
         assertThat(StringUtils.countMatches(output, "bop.app.category=process")).isEqualTo(12);
         assertThat(StringUtils.countMatches(output, "Incoming request POST /token")).isEqualTo(3);

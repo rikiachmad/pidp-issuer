@@ -37,6 +37,7 @@ class KeyAttestationClaimsVerifierTest {
     void setUp() {
         context = new KeyAttestationSecurityContext(
             TestUtils.KEY_ATTESTATION_TRUST_ANCHOR,
+            "anyClientId",
             nonce -> nonce != null && nonce.getValue().equals(validNonce)
         );
     }

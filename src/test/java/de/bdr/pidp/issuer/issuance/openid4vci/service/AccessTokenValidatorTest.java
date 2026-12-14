@@ -12,10 +12,8 @@ import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.oauth2.sdk.id.Issuer;
-import de.bdr.pidp.issuer.base.constants.AccessTokenClaims;
 import de.bdr.pidp.issuer.issuance.ConfigTestData;
 import de.bdr.pidp.issuer.issuance.config.IssuanceTestMetadata;
-import de.bdr.pidp.issuer.issuance.config.model.CredentialConfigurationID;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialIssuerMetadata;
 import de.bdr.pidp.issuer.issuance.openid4vci.exception.InvalidAccessTokenException;
 import de.bdr.pidp.issuer.issuance.openid4vci.out.authorization.AuthorizationDiscoveryAdapter;
@@ -53,9 +51,9 @@ class AccessTokenValidatorTest {
     @Test
     void success() {
         doReturn(metadata.credentialIssuer()).when(discovery).getIssuer();
-        doReturn(new JWKSet(TestAccessTokenIssuer.SIGNING_EC_KEY.toPublicJWK())).when(discovery).getJWKSet();
+        doReturn(new JWKSet(TestAccessTokenIssuer.SIGNING_EC_KEY.toPublicJWK())).when(discovery).getAccessTokenPublicKeys();
 
-        var claims = validator.validate(accessToken, CredentialConfigurationID.SD_JWT_V1);
+        var claims = validator.validate(accessToken);
 
         assertThat(claims).isEqualTo(accessTokenClaims);
     }
@@ -63,9 +61,9 @@ class AccessTokenValidatorTest {
     @Test
     void invalidCredentialIssuer() {
         doReturn(new Issuer("DIP-Issuer")).when(discovery).getIssuer();
-        doReturn(new JWKSet(TestAccessTokenIssuer.SIGNING_EC_KEY.toPublicJWK())).when(discovery).getJWKSet();
+        doReturn(new JWKSet(TestAccessTokenIssuer.SIGNING_EC_KEY.toPublicJWK())).when(discovery).getAccessTokenPublicKeys();
 
-        assertThatThrownBy(() -> validator.validate(accessToken, CredentialConfigurationID.SD_JWT_V1))
+        assertThatThrownBy(() -> validator.validate(accessToken))
             .asInstanceOf(type(InvalidAccessTokenException.class))
             .extracting(InvalidAccessTokenException::getReason)
             .isEqualTo(InvalidAccessTokenException.Reason.INVALID_TOKEN);
@@ -74,9 +72,9 @@ class AccessTokenValidatorTest {
     @Test
     void invalidSignature() {
         doReturn(metadata.credentialIssuer()).when(discovery).getIssuer();
-        doReturn(new JWKSet(TestUtils.generateEcKey().toPublicJWK())).when(discovery).getJWKSet();
+        doReturn(new JWKSet(TestUtils.generateEcKey().toPublicJWK())).when(discovery).getAccessTokenPublicKeys();
 
-        assertThatThrownBy(() -> validator.validate(accessToken, CredentialConfigurationID.SD_JWT_V1))
+        assertThatThrownBy(() -> validator.validate(accessToken))
             .asInstanceOf(type(InvalidAccessTokenException.class))
             .extracting(InvalidAccessTokenException::getReason)
             .isEqualTo(InvalidAccessTokenException.Reason.INVALID_TOKEN);
@@ -85,29 +83,14 @@ class AccessTokenValidatorTest {
     @Test
     void missingSignature() {
         doReturn(metadata.credentialIssuer()).when(discovery).getIssuer();
-        doReturn(new JWKSet(TestAccessTokenIssuer.SIGNING_EC_KEY.toPublicJWK())).when(discovery).getJWKSet();
+        doReturn(new JWKSet(TestAccessTokenIssuer.SIGNING_EC_KEY.toPublicJWK())).when(discovery).getAccessTokenPublicKeys();
 
         var unsignedAccessToken = new SignedJWT(new JWSHeader(JWSAlgorithm.ES256), new JWTClaimsSet.Builder().build());
 
-        assertThatThrownBy(() -> validator.validate(unsignedAccessToken, CredentialConfigurationID.SD_JWT_V1))
+        assertThatThrownBy(() -> validator.validate(unsignedAccessToken))
             .asInstanceOf(type(InvalidAccessTokenException.class))
             .extracting(InvalidAccessTokenException::getReason)
             .isEqualTo(InvalidAccessTokenException.Reason.INVALID_TOKEN);
-    }
-
-    @Test
-    void insufficientScope() {
-        doReturn(metadata.credentialIssuer()).when(discovery).getIssuer();
-        doReturn(new JWKSet(TestAccessTokenIssuer.SIGNING_EC_KEY.toPublicJWK())).when(discovery).getJWKSet();
-
-        var claims = TestAccessTokenIssuer.defaultClaims(Base64URL.encode("Es heißt Levi-o-sa, nicht Leviosaaa!"))
-            .claim(AccessTokenClaims.SCOPE, "Wutschen und Wedeln").build();
-        var insufficientAccessToken = TestAccessTokenIssuer.buildAccessToken(claims);
-
-        assertThatThrownBy(() -> validator.validate(insufficientAccessToken, CredentialConfigurationID.SD_JWT_V1))
-            .asInstanceOf(type(InvalidAccessTokenException.class))
-            .extracting(InvalidAccessTokenException::getReason)
-            .isEqualTo(InvalidAccessTokenException.Reason.INSUFFICIENT_SCOPE);
     }
 
     @Test
@@ -116,9 +99,9 @@ class AccessTokenValidatorTest {
         var rsaValidator = new AccessTokenValidator(metadata, ConfigTestData.ISSUANCE_CONFIG, discovery);
 
         doReturn(metadata.credentialIssuer()).when(discovery).getIssuer();
-        doReturn(new JWKSet(TestAccessTokenIssuer.SIGNING_EC_KEY.toPublicJWK())).when(discovery).getJWKSet();
+        doReturn(new JWKSet(TestAccessTokenIssuer.SIGNING_EC_KEY.toPublicJWK())).when(discovery).getAccessTokenPublicKeys();
 
-        assertThatThrownBy(() -> rsaValidator.validate(accessToken, CredentialConfigurationID.SD_JWT_V1))
+        assertThatThrownBy(() -> rsaValidator.validate(accessToken))
             .asInstanceOf(type(InvalidAccessTokenException.class))
             .extracting(InvalidAccessTokenException::getReason)
             .isEqualTo(InvalidAccessTokenException.Reason.INVALID_TOKEN);
@@ -127,11 +110,11 @@ class AccessTokenValidatorTest {
     @Test
     void invalidJOSEType() {
         doReturn(metadata.credentialIssuer()).when(discovery).getIssuer();
-        doReturn(new JWKSet(TestAccessTokenIssuer.SIGNING_EC_KEY.toPublicJWK())).when(discovery).getJWKSet();
+        doReturn(new JWKSet(TestAccessTokenIssuer.SIGNING_EC_KEY.toPublicJWK())).when(discovery).getAccessTokenPublicKeys();
 
         var exitToken = TestUtils.buildJWT(accessTokenClaims, new JOSEObjectType("exit-token+jwt"), TestAccessTokenIssuer.SIGNING_EC_KEY);
 
-        assertThatThrownBy(() -> validator.validate(exitToken, CredentialConfigurationID.SD_JWT_V1))
+        assertThatThrownBy(() -> validator.validate(exitToken))
             .asInstanceOf(type(InvalidAccessTokenException.class))
             .extracting(InvalidAccessTokenException::getReason)
             .isEqualTo(InvalidAccessTokenException.Reason.INVALID_TOKEN);

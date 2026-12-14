@@ -9,7 +9,6 @@ import com.nimbusds.jose.JWEObject;
 import com.nimbusds.jose.crypto.AESDecrypter;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jose.jwk.ECKey;
-import com.nimbusds.jose.util.X509CertUtils;
 import com.nimbusds.jwt.SignedJWT;
 import de.bdr.pidp.issuer.base.crypto.VersionedKeyID;
 import de.bdr.pidp.issuer.base.crypto.hsm.HSMSigningService;
@@ -28,20 +27,20 @@ import org.springframework.vault.support.TransitKeyType;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.security.Key;
-import java.security.cert.X509Certificate;
 import java.text.ParseException;
 import java.util.Base64;
 import java.util.Objects;
 
 import static de.bdr.pidp.issuer.testdata.PidTestData.TEST_IDENTITY_DATA;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-@SpringBootTest(properties = {"pidi.identification.create-seed-credential=true","hsm.enabled=true"})
+@SpringBootTest(properties = {"hsm.enabled=true"})
 class HsmSeedCredentialServiceITest {
 
     @Autowired
@@ -78,8 +77,7 @@ class HsmSeedCredentialServiceITest {
         jwe.decrypt(decrypter);
         SignedJWT jwt = jwe.getPayload().toSignedJWT();
 
-        var rawCert = hsmSigningIdentification.getCertificate(VersionedKeyID.parse(jwt.getHeader().getKeyID()));
-        X509Certificate cert = X509CertUtils.parse(rawCert);
+        var cert = hsmSigningIdentification.getX509Certificate(VersionedKeyID.parse(jwt.getHeader().getKeyID()));
         ECKey key = ECKey.parse(cert);
         ECDSAVerifier verifier = new ECDSAVerifier(key);
 
@@ -102,10 +100,9 @@ class HsmSeedCredentialServiceITest {
         var _ = service.createSeedCredential(TEST_IDENTITY_DATA);
         var _ = service.createSeedCredential(TEST_IDENTITY_DATA);
 
-        verify(hsmSigningIdentification, times(2))
-            .getLatestVersionKeyAttributes(argThat(kid -> kid.value().equals(identificationConfiguration.getSeedSigAliasHsm())));
+        verify(hsmSigningIdentification, times(2)).sign(any(), any());
         verify(hsmSigningIdentification, atMost(1))
-            .getCertificate(argThat(kid -> kid.keyID().value().equals(identificationConfiguration.getSeedSigAliasHsm())));
+            .getX509Certificate(argThat(kid -> kid.toString().equals(identificationConfiguration.getPpIntSeedCredentialAuthCur())));
     }
 
     private Key fetchEncKey() {

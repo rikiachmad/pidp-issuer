@@ -9,6 +9,7 @@ import de.bdr.pidp.issuer.authorization.core.domain.RefreshTokenData;
 import de.bdr.pidp.issuer.authorization.core.domain.SeedCredential;
 import de.bdr.pidp.issuer.authorization.core.service.RefreshTokenIssuer;
 import de.bdr.pidp.issuer.authorization.port.out.RefreshTokenLifecyclePortOut;
+import de.bdr.pidp.issuer.base.constants.RefreshTokenClaims;
 import de.bdr.pidp.issuer.testdata.ClientIds;
 import de.bdr.pidp.issuer.testdata.TestRefreshTokenIssuer;
 import de.bdr.pidp.issuer.testdata.TestUtils;
@@ -26,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 class RefreshTokenIssuanceHandlerTest {
@@ -40,7 +42,7 @@ class RefreshTokenIssuanceHandlerTest {
         var clientId = ClientIds.validClientIdForSelfSigned().toString();
         var dpopJwkThumbprint = new JWKThumbprintConfirmation(TestUtils.DEVICE_JWK_THUMBPRINT);
         var seedCredential = new SeedCredential("seedCredential", UUID.randomUUID().toString(), "subperlativ", Instant.now().plusSeconds(600));
-        var statusRef = TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF;
+        var statusRef = TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF;
 
         var refreshToken = TestRefreshTokenIssuer.buildRefreshToken();
         doReturn(refreshToken).when(refreshTokenIssuer).buildRefreshToken(anyString(), anyString(), any(), any());
@@ -51,6 +53,20 @@ class RefreshTokenIssuanceHandlerTest {
         assertThat(returnedRefreshTokenData.refreshToken().serialize()).isNotNull().matches("^[\\w-]+\\.[\\w-]+\\.[\\w-]+$");
         assertThat(returnedRefreshTokenData.expiresIn()).isCloseTo(Duration.ofDays(730).toSeconds(), Offset.offset(30L));
         var rtcs = refreshToken.getJWTClaimsSet();
-        verify(refreshTokenLifecyclePort).registerToken(rtcs.getJWTID(), rtcs.getSubject(), rtcs.getExpirationTime().toInstant(), statusRef);
+        verify(refreshTokenLifecyclePort).registerToken(rtcs.getJWTID(), rtcs.getSubject(), rtcs.getStringClaim(RefreshTokenClaims.CLIENT_ID), rtcs.getExpirationTime().toInstant(), statusRef);
+    }
+
+    @Test
+    void shouldUpdateTokenStatusListRef() {
+        handler.processRefreshTokenRequest("someID", TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF);
+
+        verify(refreshTokenLifecyclePort).updateTokenStatusRef("someID", TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF);
+    }
+
+    @Test
+    void shouldNotUpdateWithoutStatusListRef() {
+        handler.processRefreshTokenRequest("someID", null);
+
+        verify(refreshTokenLifecyclePort, never()).updateTokenStatusRef(any(), any());
     }
 }

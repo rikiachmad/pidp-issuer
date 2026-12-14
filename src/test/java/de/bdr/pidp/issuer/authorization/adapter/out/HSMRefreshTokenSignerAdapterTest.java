@@ -58,6 +58,6 @@ class HSMRefreshTokenSignerAdapterTest {
     }
 
     private String expectedKeyID() {
-        return configuration.getRtSigAliasHsm() + "/0";
+        return configuration.getPpIntRefreshTokenAuthCur();
     }
 }

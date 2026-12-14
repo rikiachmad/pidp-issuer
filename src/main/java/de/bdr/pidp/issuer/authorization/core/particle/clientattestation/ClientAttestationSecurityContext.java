@@ -6,10 +6,10 @@ package de.bdr.pidp.issuer.authorization.core.particle.clientattestation;
 
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.openid.connect.sdk.Nonce;
+import de.bdr.pidp.issuer.base.jwt.ClientIdAndX509SecurityContext;
+import de.bdr.pidp.issuer.base.jwt.ClientStatusRef;
+import de.bdr.pidp.issuer.base.jwt.ClientStatusReferenceSecurityContext;
 import de.bdr.pidp.issuer.base.jwt.JWKSecurityContext;
-import de.bdr.pidp.issuer.base.jwt.StatusListRef;
-import de.bdr.pidp.issuer.base.jwt.StatusListReferenceSecurityContext;
-import de.bdr.pidp.issuer.base.jwt.X509SecurityContext;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
@@ -23,13 +23,13 @@ import java.util.function.Predicate;
 @NullMarked
 @Getter
 @RequiredArgsConstructor
-class ClientAttestationSecurityContext implements X509SecurityContext, JWKSecurityContext, StatusListReferenceSecurityContext {
+class ClientAttestationSecurityContext implements ClientIdAndX509SecurityContext, JWKSecurityContext, ClientStatusReferenceSecurityContext {
 
     private final Set<X509Certificate> trustAnchorCertificates;
     private final String clientId;
 
     @Nullable
-    private final Predicate<Nonce> challengeCheck;
+    private final Predicate<@Nullable Nonce> challengeCheck;
 
     @Setter
     @Nullable
@@ -37,5 +37,5 @@ class ClientAttestationSecurityContext implements X509SecurityContext, JWKSecuri
 
     @Setter
     @Nullable
-    private StatusListRef statusListRef;
+    private ClientStatusRef clientStatusRef;
 }

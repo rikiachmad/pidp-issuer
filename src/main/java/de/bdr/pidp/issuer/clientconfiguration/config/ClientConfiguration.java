@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.validation.annotation.Validated;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,5 +29,8 @@ public class ClientConfiguration {
     private boolean processRealData;
     private Map<UUID, List<String>> clientAttestationCert;
     private Map<UUID, List<String>> keyAttestationCert;
+    private List<UUID> walletStatusListReferenceDisabledClients = new ArrayList<>();
     private List<UUID> keyAttestationAtTokenRequestDisabledClients = new ArrayList<>();
+    private List<UUID> crlCheckDisabledClients = new ArrayList<>();
+    private Map<UUID, String> walletSolution = new HashMap<>();
 }

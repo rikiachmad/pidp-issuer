@@ -4,14 +4,16 @@
  */
 package de.bdr.pidp.issuer.authorization.port.out;
 
-import de.bdr.pidp.issuer.base.jwt.StatusListRef;
+import de.bdr.pidp.issuer.base.jwt.ClientStatusRef;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 
 public interface RefreshTokenLifecyclePortOut {
 
-    void registerToken(String jti, String pseudonym, Instant expiration, @Nullable StatusListRef statusListRef);
+    void registerToken(String jti, String pseudonym, String clientID, Instant expiration, @Nullable ClientStatusRef clientStatusRef);
+
+    void updateTokenStatusRef(String jti, ClientStatusRef clientStatusRef);
 
     boolean isTokenValid(String jti);
 }

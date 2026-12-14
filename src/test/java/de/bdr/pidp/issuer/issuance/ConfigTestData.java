@@ -8,6 +8,7 @@ import de.bdr.pidp.issuer.issuance.config.IssuanceConfiguration;
 import de.bdr.pidp.issuer.issuance.config.MetadataSignerConfiguration;
 import de.bdr.pidp.issuer.issuance.config.model.CredentialConfigurationID;
 import de.bdr.pidp.issuer.testdata.TestConfig;
+import org.springframework.core.io.ClassPathResource;
 
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -34,10 +35,12 @@ public class ConfigTestData {
         ISSUANCE_CONFIG.setSupportedConfigurationIds(List.of(
             CredentialConfigurationID.SD_JWT_V1,
             CredentialConfigurationID.SD_JWT_V2,
-            CredentialConfigurationID.SD_JWT_V3_BETA,
+            CredentialConfigurationID.SD_JWT_V3,
+            CredentialConfigurationID.SD_JWT_V4,
             CredentialConfigurationID.MSO_MDOC_V1,
             CredentialConfigurationID.MSO_MDOC_V2,
-            CredentialConfigurationID.MSO_MDOC_V3_BETA));
+            CredentialConfigurationID.MSO_MDOC_V3,
+            CredentialConfigurationID.MSO_MDOC_V4));
         try {
             ISSUANCE_CONFIG.setBaseUrl(URI.create(TestConfig.pidiBaseUrl()).toURL());
         } catch (MalformedURLException e) {
@@ -45,6 +48,7 @@ public class ConfigTestData {
         }
         ISSUANCE_CONFIG.setPidSigAliasHsm("pp_pid_auth");
         ISSUANCE_CONFIG.setCaCertPath("issuance/cacert.pem");
+        ISSUANCE_CONFIG.setRegistrationCertPath(new ClassPathResource("registration/sandbox-registration-certificate.jwt"));
 
         METADATA_SIGNER_CONFIG.setSignerAlias("metadata-test");
         METADATA_SIGNER_CONFIG.setSignerPassword("metadata-test");

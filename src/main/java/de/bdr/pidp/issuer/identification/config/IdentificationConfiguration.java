@@ -15,6 +15,7 @@ import org.springframework.validation.annotation.Validated;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 
 @Setter
 @Getter
@@ -86,12 +87,13 @@ public class IdentificationConfiguration extends BaseUrlConfiguration {
     @Valid
     private KeyStoreInfo xmlencKeystore;
 
-    private boolean createSeedCredential;
+    private Duration seedCredentialLifetime;
     private String seedPath;
     private String seedPassword;
     private String seedEncAlias;
     private String seedSigAlias;
-    private String seedSigAliasHsm;
+    private Set<String> ppIntSeedCredentialAuthPattern;
+    private String ppIntSeedCredentialAuthCur;
 
     @NestedConfigurationProperty
     @Valid

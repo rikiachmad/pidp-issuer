@@ -8,15 +8,20 @@ import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import de.bdr.pidp.issuer.authorization.ConfigTestData;
 import de.bdr.pidp.issuer.authorization.core.exception.InvalidClientException;
+import de.bdr.pidp.issuer.authorization.core.exception.UseAttestationChallengeException;
 import de.bdr.pidp.issuer.authorization.core.service.AuthChallengeService;
 import de.bdr.pidp.issuer.testdata.ClientIds;
 import de.bdr.pidp.issuer.testdata.TestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 
 import java.security.cert.X509Certificate;
 import java.security.interfaces.ECPrivateKey;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 
@@ -38,8 +43,10 @@ class ClientAttestationVerifierTest {
         ConfigTestData.AUTH_CONFIG.getCredentialIssuerIdentifier(),
         ConfigTestData.AUTH_CONFIG.allowSelfSignedAttestationCert(),
         ConfigTestData.AUTH_CONFIG.getProofTimeTolerance(),
+        ConfigTestData.AUTH_CONFIG.getMinClientStatusLifetime(),
         true,
-        authChallengeMock
+        authChallengeMock,
+        Collections.emptySet()
     );
     private final String validChallenge = "valid";
 
@@ -56,7 +63,7 @@ class ClientAttestationVerifierTest {
         var values = verifier.verify(jwt, pop, rootCerts, clientId);
 
         assertThat(values.confirmationKey()).isEqualTo(TestUtils.DEVICE_PUBLIC_KEY);
-        assertThat(values.statusListRef()).isEqualTo(TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF);
+        assertThat(values.clientStatusRef()).isEqualTo(TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF);
         verify(authChallengeMock).consume(validChallenge);
     }
 
@@ -68,16 +75,18 @@ class ClientAttestationVerifierTest {
             ConfigTestData.AUTH_CONFIG.getCredentialIssuerIdentifier(),
             ConfigTestData.AUTH_CONFIG.allowSelfSignedAttestationCert(),
             ConfigTestData.AUTH_CONFIG.getProofTimeTolerance(),
+            ConfigTestData.AUTH_CONFIG.getMinClientStatusLifetime(),
             false,
-            authChallengeMock
+            authChallengeMock,
+            Collections.emptySet()
         );
         var jwt = TestUtils.getValidClientAttestationJwt();
-        var pop = TestUtils.getValidClientAttestationPopJwt();
+        var pop = TestUtils.getValidClientAttestationPopJwt(null);
 
         var values = verifierNoChallenge.verify(jwt, pop, rootCerts, clientId);
 
         assertThat(values.confirmationKey()).isEqualTo(TestUtils.DEVICE_PUBLIC_KEY);
-        assertThat(values.statusListRef()).isEqualTo(TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF);
+        assertThat(values.clientStatusRef()).isEqualTo(TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF);
         verify(authChallengeMock, never()).consume(anyString());
     }
 
@@ -89,19 +98,19 @@ class ClientAttestationVerifierTest {
         var values = verifier.verify(jwt, pop, TestUtils.CLIENT_ATTESTATION_TRUST_ANCHOR_CHAIN_CA, ClientIds.validClientIdForSelfSigned().toString());
 
         assertThat(values.confirmationKey()).isEqualTo(TestUtils.DEVICE_PUBLIC_KEY);
-        assertThat(values.statusListRef()).isEqualTo(TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF);
+        assertThat(values.clientStatusRef()).isEqualTo(TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF);
     }
 
     @Test
-    void successWithoutStatusListRef() {
-        var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults().claim("status", null).build();
+    void successWithoutClientStatusRef() {
+        var claims = TestUtils.getClientAttestationClaimsBuilderWithDefaults().claim("client_status", null).build();
         var jwt = TestUtils.getClientAttestationJwt(claims, TestUtils.CLIENT_ATTESTATION_TYPE);
         var pop = TestUtils.getValidClientAttestationPopJwt(validChallenge);
 
         var values = verifier.verify(jwt, pop, rootCerts, clientId);
 
         assertThat(values.confirmationKey()).isEqualTo(TestUtils.DEVICE_PUBLIC_KEY);
-        assertThat(values.statusListRef()).isNull();
+        assertThat(values.clientStatusRef()).isNull();
     }
 
     @Test
@@ -184,9 +193,21 @@ class ClientAttestationVerifierTest {
     }
 
     @Test
-    void invalidClientAttestationPoPChallenge() {
+    void missingClientAttestationPoPChallenge() {
         var jwt = TestUtils.getValidClientAttestationJwt();
-        var claims = TestUtils.getClientAttestationPoPClaimsBuilderWithDefaults("invalid");
+        var claims = TestUtils.getClientAttestationPoPClaimsBuilderWithDefaults(null);
+        var pop = TestUtils.getClientAttestationPoPJwt(claims.build(), TestUtils.CLIENT_ATTESTATION_POP_TYPE);
+
+        assertThatThrownBy(() -> verifier.verify(jwt, pop, rootCerts, clientId))
+            .isInstanceOf(UseAttestationChallengeException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid"})
+    @EmptySource
+    void invalidClientAttestationPoPChallenge(String challenge) {
+        var jwt = TestUtils.getValidClientAttestationJwt();
+        var claims = TestUtils.getClientAttestationPoPClaimsBuilderWithDefaults(challenge);
         var pop = TestUtils.getClientAttestationPoPJwt(claims.build(), TestUtils.CLIENT_ATTESTATION_POP_TYPE);
 
         assertThatThrownBy(() -> verifier.verify(jwt, pop, rootCerts, clientId))

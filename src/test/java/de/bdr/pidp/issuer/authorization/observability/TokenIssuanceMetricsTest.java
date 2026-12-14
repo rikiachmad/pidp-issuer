@@ -46,10 +46,11 @@ class TokenIssuanceMetricsTest extends RestAssuredWebTest {
         int initialCount = (int) meterRegistry.counter("token.refresh_token.issued").count();
 
         // when
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce());
+        steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce(), parResponse.challenge());
 
         // then
         int expectedCount = initialCount + 1;
@@ -73,10 +74,11 @@ class TokenIssuanceMetricsTest extends RestAssuredWebTest {
         int initialCount = (int) meterRegistry.counter("token.refresh_token.issued").count();
 
         // when
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        TokenRequestBuilder.valid(faResponse.dpopNonce())
+        TokenRequestBuilder.valid(faResponse.dpopNonce(), parResponse.challenge())
             .withAuthorizationCode("invalid")
             .doRequest().then()
             .status(HttpStatus.BAD_REQUEST);
@@ -101,12 +103,14 @@ class TokenIssuanceMetricsTest extends RestAssuredWebTest {
         int initialCount = (int) meterRegistry.counter("token.access_token_by_refresh_token.issued").count();
 
         // when
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce());
-        var rtInitResponse = steps.doRefreshTokenInitRequest(tokenResponse.refreshToken());
-        steps.doRefreshTokenRequest(tokenResponse.refreshToken(), rtInitResponse.dpopNonce());
+        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce(), parResponse.challenge());
+        var rtChallenge = steps.doChallenge();
+        var rtInitResponse = steps.doRefreshTokenInitRequest(tokenResponse.refreshToken(), rtChallenge.attestationChallenge());
+        steps.doRefreshTokenRequest(tokenResponse.refreshToken(), rtInitResponse.dpopNonce(), rtInitResponse.attestationChallenge());
 
         // then
         int expectedCount = initialCount + 1;
@@ -130,10 +134,11 @@ class TokenIssuanceMetricsTest extends RestAssuredWebTest {
         int initialCount = (int) meterRegistry.counter("token.access_token_by_refresh_token.issued").count();
 
         // when
-        var parResponse = steps.doPAR();
+        var challenge = steps.doChallenge();
+        var parResponse = steps.doPAR(challenge.attestationChallenge());
         var authResponse = steps.doAuthorize(parResponse.requestUri());
         var faResponse = steps.doFinishAuthorization(authResponse.issuerState());
-        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce());
+        var tokenResponse = steps.doTokenRequest(faResponse.code(), faResponse.dpopNonce(), parResponse.challenge());
         RefreshTokenRequestBuilder.valid(tokenResponse.refreshToken(), null, "invalidNonce")
             .doRequest().then()
             .status(HttpStatus.BAD_REQUEST);

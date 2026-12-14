@@ -12,8 +12,8 @@ import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import de.bdr.pidp.issuer.base.KeyNotFoundException;
 import de.bdr.pidp.issuer.base.PidServerException;
-import de.bdr.pidp.issuer.base.crypto.KeyID;
 import de.bdr.pidp.issuer.base.crypto.VersionedKeyID;
+import de.bdr.pidp.issuer.base.crypto.hsm.AbstractHSMSignerAdapter;
 import de.bdr.pidp.issuer.base.crypto.hsm.HSMKeyAttributes;
 import de.bdr.pidp.issuer.base.crypto.hsm.HSMSigningService;
 import de.bdr.pidp.issuer.base.jwk.JWKUtils;
@@ -21,6 +21,7 @@ import de.bdr.pidp.issuer.base.jwk.LazyJWKSource;
 import de.bdr.pidp.issuer.base.jwt.HashingRemoteSigner;
 import de.bdr.pidp.issuer.identification.config.IdentificationConfiguration;
 import de.bdr.pidp.issuer.identification.port.out.SeedCredentialSignerPortOut;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,36 +29,43 @@ import org.springframework.stereotype.Component;
 
 import java.security.cert.X509Certificate;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
+@Slf4j
 @NullMarked
 @Component
 @ConditionalOnProperty(name = "hsm.enabled", havingValue = "true")
-class HSMSeedCredentialSignerAdapter implements SeedCredentialSignerPortOut {
+class HSMSeedCredentialSignerAdapter extends AbstractHSMSignerAdapter implements SeedCredentialSignerPortOut {
 
     private final HSMSigningService hsmSigningService;
-    private final KeyID keyID;
-    private final Map<VersionedKeyID, X509Certificate> certificates = new ConcurrentHashMap<>();
+    private final HSMKeyAttributes currentSigningKey;
 
     HSMSeedCredentialSignerAdapter(IdentificationConfiguration configuration,
                                    HSMSigningService hsmSigningIdentification) {
         this.hsmSigningService = hsmSigningIdentification;
-        this.keyID = new KeyID(configuration.getSeedSigAliasHsm());
+        VersionedKeyID currentKeyID;
+        try {
+            currentKeyID = VersionedKeyID.parse(configuration.getPpIntSeedCredentialAuthCur());
+        } catch (IllegalArgumentException e) {
+            log.error("Could not parse current key alias: {}", configuration.getPpIntSeedCredentialAuthCur(), e);
+            throw e;
+        }
+        currentSigningKey = configureKeys(hsmSigningService::getX509Certificate, hsmSigningService.getAllKeyAttributes(), configuration.getPpIntSeedCredentialAuthPattern(), currentKeyID);
     }
 
     @Override
     public SigningContext signingContext() {
-        var attr = hsmSigningService.getLatestVersionKeyAttributes(keyID);
-
+        X509Certificate cert = getCertificate(currentSigningKey.keyID());
+        if (cert == null) {
+            throw new PidServerException("Signing certificate is missing for key " + currentSigningKey.keyID());
+        }
         return new SigningContext(
-            signer(attr),
-            findCertificate(attr.keyID()),
-            attr.algorithm(),
-            attr.keyID().toString()
+            signer(currentSigningKey),
+            cert,
+            currentSigningKey.algorithm(),
+            currentSigningKey.keyID().toString()
         );
     }
 
@@ -87,10 +95,6 @@ class HSMSeedCredentialSignerAdapter implements SeedCredentialSignerPortOut {
         } catch (JOSEException e) {
             throw new PidServerException("Certificate could not be parsed", e);
         }
-    }
-
-    private X509Certificate findCertificate(VersionedKeyID versionedKeyID) {
-        return certificates.computeIfAbsent(versionedKeyID, hsmSigningService::getX509Certificate);
     }
 
     private JWSSigner signer(HSMKeyAttributes attr) {

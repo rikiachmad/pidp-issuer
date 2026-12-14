@@ -18,10 +18,12 @@ import com.nimbusds.openid.connect.sdk.Nonce;
 import de.bdr.pidp.issuer.authorization.config.ReadOnlyAuthMetadata;
 import de.bdr.pidp.issuer.authorization.core.AuthorizationConfiguration;
 import de.bdr.pidp.issuer.authorization.core.exception.InvalidClientException;
+import de.bdr.pidp.issuer.authorization.core.exception.UseAttestationChallengeException;
 import de.bdr.pidp.issuer.authorization.core.service.AuthChallengeService;
+import de.bdr.pidp.issuer.base.jwt.ClientStatusRef;
 import de.bdr.pidp.issuer.base.jwt.SecurityContextJWSKeySelector;
-import de.bdr.pidp.issuer.base.jwt.StatusListRef;
 import de.bdr.pidp.issuer.base.jwt.X5CJWSKeySelector;
+import de.bdr.pidp.issuer.clientconfiguration.ClientConfigurationService;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,19 +47,34 @@ public class ClientAttestationVerifier {
     private final AuthChallengeService challengeService;
 
     @Autowired
-    public ClientAttestationVerifier(AuthorizationConfiguration config, ReadOnlyAuthMetadata metadata, AuthChallengeService challengeService) {
+    public ClientAttestationVerifier(
+        AuthorizationConfiguration config,
+        ReadOnlyAuthMetadata metadata,
+        AuthChallengeService challengeService,
+        ClientConfigurationService clientConfigurationService) {
         this(Set.copyOf(metadata.getClientAttestationSigningAlgValuesSupported()),
             Set.copyOf(metadata.getClientAttestationPoPSigningAlgValuesSupported()),
             config.getCredentialIssuerIdentifier(),
             config.allowSelfSignedAttestationCert(),
             config.getProofTimeTolerance(),
+            config.getMinClientStatusLifetime(),
             metadata.isChallengeSupported(),
-            challengeService
+            challengeService,
+            clientConfigurationService.getDisabledClientsForCrlCheck()
         );
     }
 
-    public ClientAttestationVerifier(Set<JWSAlgorithm> jwsAlgorithmsSupported, Set<JWSAlgorithm> popJwsAlgorithmsSupported, String issuerIdentifier, boolean allowSelfSigned, Duration proofTimeTolerance, boolean challengeSupported, AuthChallengeService challengeService) {
-        this.jwtProcessor = buildJwtProcessor(jwsAlgorithmsSupported, allowSelfSigned, (int) proofTimeTolerance.toSeconds());
+    public ClientAttestationVerifier(
+        Set<JWSAlgorithm> jwsAlgorithmsSupported, Set<JWSAlgorithm> popJwsAlgorithmsSupported,
+        String issuerIdentifier,
+        boolean allowSelfSigned,
+        Duration proofTimeTolerance,
+        Duration minClientStatusLifetime,
+        boolean challengeSupported,
+        AuthChallengeService challengeService,
+        Set<String> crlCheckDisabledClients
+    ) {
+        this.jwtProcessor = buildJwtProcessor(jwsAlgorithmsSupported, allowSelfSigned, (int) proofTimeTolerance.toSeconds(), minClientStatusLifetime, crlCheckDisabledClients);
         this.jwtPoPProcessor = buildPoPJwtProcessor(popJwsAlgorithmsSupported, issuerIdentifier, (int) proofTimeTolerance.toSeconds());
         this.challengeSupported = challengeSupported;
         this.challengeService = challengeService;
@@ -70,21 +87,23 @@ public class ClientAttestationVerifier {
             jwtProcessor.process(attestation, ctx);
         } catch (BadJOSEException | KeySourceException e) {
             throw new InvalidClientException("Client Attestation is invalid: " + e.getMessage(), e);
-        }  catch (JOSEException e) {
+        } catch (JOSEException e) {
             throw new InvalidClientException("Client Attestation is invalid", e);
         }
 
         try {
             jwtPoPProcessor.process(attestationPoP, ctx);
+        } catch (MissingChallengeException e) {
+            throw new UseAttestationChallengeException(e);
         } catch (BadJOSEException | KeySourceException e) {
             throw new InvalidClientException("Client Attestation PoP is invalid: " + e.getMessage(), e);
-        }  catch (JOSEException e) {
+        } catch (JOSEException e) {
             throw new InvalidClientException("Client Attestation PoP is invalid", e);
         }
 
         return new AttestationValues(
             Objects.requireNonNull(ctx.getKey()),
-            ctx.getStatusListRef()
+            ctx.getClientStatusRef()
         );
     }
 
@@ -92,16 +111,17 @@ public class ClientAttestationVerifier {
         return nonce -> nonce != null && challengeService.consume(nonce.getValue());
     }
 
-    private static DefaultJWTProcessor<ClientAttestationSecurityContext> buildJwtProcessor(Set<JWSAlgorithm> jwsAlgorithmsSupported, boolean allowSelfSigned, int timeToleranceSeconds) {
+    private static DefaultJWTProcessor<ClientAttestationSecurityContext> buildJwtProcessor(
+        Set<JWSAlgorithm> jwsAlgorithmsSupported, boolean allowSelfSigned, int timeToleranceSeconds, Duration minClientStatusLifetime, Set<String> crlCheckDisabledClients) {
         var processor = new DefaultJWTProcessor<ClientAttestationSecurityContext>();
 
         var typeVerifier = new DefaultJOSEObjectTypeVerifier<ClientAttestationSecurityContext>(CLIENT_ATTESTATION_TYPE);
         processor.setJWSTypeVerifier(typeVerifier);
 
-        var keySelector = new X5CJWSKeySelector<ClientAttestationSecurityContext>(jwsAlgorithmsSupported, allowSelfSigned);
+        var keySelector = new X5CJWSKeySelector<ClientAttestationSecurityContext>(jwsAlgorithmsSupported, allowSelfSigned, crlCheckDisabledClients);
         processor.setJWSKeySelector(keySelector);
 
-        var claimsVerifier = new ClientAttestationClaimsVerifier(timeToleranceSeconds);
+        var claimsVerifier = new ClientAttestationClaimsVerifier(timeToleranceSeconds, minClientStatusLifetime);
         processor.setJWTClaimsSetVerifier(claimsVerifier);
         return processor;
     }
@@ -120,6 +140,6 @@ public class ClientAttestationVerifier {
         return processor;
     }
 
-    public record AttestationValues(JWK confirmationKey, @Nullable StatusListRef statusListRef) {
+    public record AttestationValues(JWK confirmationKey, @Nullable ClientStatusRef clientStatusRef) {
     }
 }

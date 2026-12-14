@@ -57,7 +57,7 @@ class DPoPValidatorTest {
     private static final DPoPNonceService nonceService = mock(DPoPNonceService.class);
     private static final ClientConfigurationService clientConfigurationService = mock(ClientConfigurationService.class);
     @Spy
-    private DPoPKeyAttestationVerifier keyAttestationVerifier = new DPoPKeyAttestationVerifier(AUTH_CONFIG, AUTH_METADATA);
+    private DPoPKeyAttestationVerifier keyAttestationVerifier = new DPoPKeyAttestationVerifier(AUTH_CONFIG, AUTH_METADATA, clientConfigurationService);
 
     private DPoPValidator dPoPValidator;
 

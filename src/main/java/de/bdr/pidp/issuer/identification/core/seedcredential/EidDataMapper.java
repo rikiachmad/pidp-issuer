@@ -28,6 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 import javax.xml.datatype.XMLGregorianCalendar;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
@@ -94,14 +95,14 @@ public class EidDataMapper {
         return null;
     }
 
-    public JWTClaimsSet map(IdentityData identityData) {
+    public JWTClaimsSet map(IdentityData identityData, Duration seedCredentialLifetime) {
         var now = Instant.now();
         JWTClaimsSet.Builder cb = new JWTClaimsSet.Builder();
 
         cb.audience(audience);
         cb.subject(identityData.restrictedId() != null ? identityData.restrictedId().id() : null);
-        cb.issueTime(new Date(now.toEpochMilli()));
-        cb.expirationTime(dateOfExpiryStringToDate(identityData.dateOfExpiry()));
+        cb.issueTime(Date.from(now));
+        cb.expirationTime(Date.from(now.plus(seedCredentialLifetime)));
 
         cb.jwtID(uuidGenerator.generate().toString());
 
@@ -210,14 +211,5 @@ public class EidDataMapper {
         Date d = xcal.toGregorianCalendar().getTime();
         SimpleDateFormat sdf = new SimpleDateFormat(ISO_DATE_FORMAT);
         return sdf.format(d);
-    }
-
-    private static Date dateOfExpiryStringToDate(String dateAsString) {
-        SimpleDateFormat formatter = new SimpleDateFormat(ISO_DATE_FORMAT);
-        try {
-            return formatter.parse(dateAsString);
-        } catch (ParseException _) {
-            throw new InvalidEidData();
-        }
     }
 }

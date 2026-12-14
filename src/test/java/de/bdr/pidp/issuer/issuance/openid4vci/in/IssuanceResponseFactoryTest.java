@@ -9,8 +9,7 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWEAlgorithm;
 import com.nimbusds.jose.JWEObject;
 import com.nimbusds.jose.crypto.ECDHDecrypter;
-import de.bdr.pidp.issuer.issuance.openid4vci.service.domain.CredentialResponseEncryptionResult;
-import de.bdr.pidp.issuer.issuance.openid4vci.service.domain.CredentialResult;
+import de.bdr.pidp.issuer.issuance.openid4vci.service.domain.EncryptionParams;
 import de.bdr.pidp.issuer.testdata.TestUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -29,9 +28,8 @@ class IssuanceResponseFactoryTest {
     @Test
     void credentialResponseIsCreatedCorrectly() {
         var credentials = List.of("serialized", "credential");
-        var result = new CredentialResult(credentials);
 
-        var response = IssuanceResponseFactory.createCredentialResponse(result);
+        var response = IssuanceResponseFactory.createCredentialResponse(credentials);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         var body = Objects.requireNonNull(response.getBody());
@@ -46,9 +44,9 @@ class IssuanceResponseFactoryTest {
         var reqJwk = TestUtils.generateECDHEncryptionKey();
         var reqAlg = (JWEAlgorithm) reqJwk.getAlgorithm();
         var reqEnc = EncryptionMethod.A256GCM;
-        var result = new CredentialResponseEncryptionResult(credentials, reqJwk.toPublicJWK(), reqAlg, reqEnc);
+        var encryptionParams = new EncryptionParams(reqJwk.toPublicJWK(), reqAlg, reqEnc);
 
-        var response = IssuanceResponseFactory.createEncryptedCredentialResponse(result);
+        var response = IssuanceResponseFactory.createEncryptedCredentialResponse(credentials, encryptionParams);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getContentType()).hasToString("application/jwt");

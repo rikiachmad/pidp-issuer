@@ -18,8 +18,6 @@ public class AuthSessionMapper {
             authSessionEntity.getAccessTokenID(),
             authSessionEntity.getAuthorizationCode(),
             authSessionEntity.getAuthorizationCodeExpirationTime(),
-            authSessionEntity.getClientAttestationStatusListRefURI(),
-            authSessionEntity.getClientAttestationStatusListRefIndex(),
             authSessionEntity.getClientId(),
             authSessionEntity.getCodeChallenge(),
             authSessionEntity.getCodeChallengeMethod(),

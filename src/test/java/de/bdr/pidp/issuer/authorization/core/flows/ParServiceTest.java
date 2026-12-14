@@ -8,7 +8,9 @@ import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod;
 import de.bdr.pidp.issuer.authorization.core.domain.ParRequest;
 import de.bdr.pidp.issuer.authorization.core.domain.Requests;
 import de.bdr.pidp.issuer.authorization.core.domain.data.AuthSession;
+import de.bdr.pidp.issuer.authorization.core.exception.InvalidClientException;
 import de.bdr.pidp.issuer.authorization.core.exception.InvalidRequestException;
+import de.bdr.pidp.issuer.authorization.core.particle.AdmissionControlValidator;
 import de.bdr.pidp.issuer.authorization.core.particle.ClientAttestationValidator;
 import de.bdr.pidp.issuer.authorization.core.particle.ClientIdValidator;
 import de.bdr.pidp.issuer.authorization.core.particle.PKCEValidator;
@@ -26,7 +28,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -52,6 +54,8 @@ class ParServiceTest {
     @Mock
     private ClientAttestationValidator clientAttestationValidator;
     @Mock
+    private AdmissionControlValidator admissionControlValidator;
+    @Mock
     private ParHandler parHandler;
     @Mock
     private ParDataPortOut parDataPortOut;
@@ -62,11 +66,11 @@ class ParServiceTest {
     @Test
     void processRequest() {
         // given - override validator
-        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF))
+        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF))
             .when(clientAttestationValidator).validateClientAttestation(any(), any(), anyString());
 
         // given - mock session
-        var mockSession = Mockito.mock(AuthSession.class);
+        var mockSession = mock(AuthSession.class);
         doReturn(mockSession).when(parDataPortOut).init();
         doReturn(Requests.PUSHED_AUTHORIZATION_REQUEST).when(mockSession).getNextExpectedRequest();
 
@@ -83,6 +87,7 @@ class ParServiceTest {
         verify(scopeValidator).validateScope(anyString());
         verify(stateValidator).validateState(anyString());
         verify(clientAttestationValidator).validateClientAttestation(any(), any(), any());
+        verify(admissionControlValidator).validateAdmission();
         verify(parHandler).processPushedAuthRequest(request, mockSession);
     }
 
@@ -108,11 +113,11 @@ class ParServiceTest {
         doThrow(new PidServerException("error"))
             .when(parHandler)
             .processPushedAuthRequest(any(ParRequest.class), any(AuthSession.class));
-        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF))
+        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF))
             .when(clientAttestationValidator).validateClientAttestation(any(), any(), anyString());
 
         // given - mock session
-        var mockSession = Mockito.mock(AuthSession.class);
+        var mockSession = mock(AuthSession.class);
         doReturn(mockSession).when(parDataPortOut).init();
         doReturn(Requests.PUSHED_AUTHORIZATION_REQUEST).when(mockSession).getNextExpectedRequest();
 
@@ -130,11 +135,11 @@ class ParServiceTest {
     @ParameterizedTest
     void processRequestWithMissingOptionalParams(String optionalParam) {
         // given - override validator
-        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF))
+        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF))
             .when(clientAttestationValidator).validateClientAttestation(any(), any(), anyString());
 
         // given - mock session
-        var mockSession = Mockito.mock(AuthSession.class);
+        var mockSession = mock(AuthSession.class);
         doReturn(mockSession).when(parDataPortOut).init();
         doReturn(Requests.PUSHED_AUTHORIZATION_REQUEST).when(mockSession).getNextExpectedRequest();
 
@@ -147,6 +152,58 @@ class ParServiceTest {
         // then
         verify(parDataPortOut).init();
         verify(parDataPortOut).save(mockSession);
+        verify(parHandler).processPushedAuthRequest(request, mockSession);
+    }
+
+    @Test
+    void processRequestWithoutWalletStatusListRef() {
+        // given - override validator
+        doThrow(new InvalidClientException("Invalid Client Attestation"))
+            .when(clientAttestationValidator).validateClientAttestation(any(), any(), anyString());
+
+        // when
+        var request = RequestUtil.getParRequest();
+        assertThatThrownBy(() -> parService.processPushedAuthRequest(request))
+            .isInstanceOf(InvalidClientException.class);
+
+        // then
+        verify(pkceValidator).validateCodeChallenge(anyString(), any(CodeChallengeMethod.class));
+        verify(clientIdValidator).validateClientId(anyString());
+        verify(redirectUriValidator).validateRedirectUri(anyString());
+        verify(scopeValidator).validateScope(anyString());
+        verify(stateValidator).validateState(anyString());
+        verify(clientAttestationValidator).validateClientAttestation(any(), any(), any());
+        verify(parDataPortOut, never()).init();
+        verify(parHandler, never()).processPushedAuthRequest(any(), any());
+        verify(parDataPortOut, never()).save(any());
+    }
+
+
+    @Test
+    void processRequestWithoutWalletStatusListRefButItIsAllowedForThisClientId() {
+        // given - override validator
+        doReturn(new ClientAttestationValidator.AttestationValues(TestUtils.CLIENT_PUBLIC_KEY, null))
+            .when(clientAttestationValidator).validateClientAttestation(any(), any(), anyString());
+
+        // given - mock session
+        var mockSession = mock(AuthSession.class);
+        doReturn(mockSession).when(parDataPortOut).init();
+        doReturn(Requests.PUSHED_AUTHORIZATION_REQUEST).when(mockSession).getNextExpectedRequest();
+
+        // when
+        var request = RequestUtil.getParRequest();
+        parService.processPushedAuthRequest(request);
+
+        // then
+        verify(parDataPortOut).init();
+        verify(parDataPortOut).save(mockSession);
+        verify(pkceValidator).validateCodeChallenge(anyString(), any(CodeChallengeMethod.class));
+        verify(clientIdValidator).validateClientId(anyString());
+        verify(redirectUriValidator).validateRedirectUri(anyString());
+        verify(scopeValidator).validateScope(anyString());
+        verify(stateValidator).validateState(anyString());
+        verify(clientAttestationValidator).validateClientAttestation(any(), any(), any());
+        verify(admissionControlValidator).validateAdmission();
         verify(parHandler).processPushedAuthRequest(request, mockSession);
     }
 }

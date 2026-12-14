@@ -8,6 +8,7 @@ import de.bdr.pidp.issuer.authorization.core.domain.ParRequest;
 import de.bdr.pidp.issuer.authorization.core.domain.ParResult;
 import de.bdr.pidp.issuer.authorization.core.domain.Requests;
 import de.bdr.pidp.issuer.authorization.core.domain.data.ParAuthSession;
+import de.bdr.pidp.issuer.authorization.core.particle.AdmissionControlValidator;
 import de.bdr.pidp.issuer.authorization.core.particle.ClientAttestationValidator;
 import de.bdr.pidp.issuer.authorization.core.particle.ClientIdValidator;
 import de.bdr.pidp.issuer.authorization.core.particle.PKCEValidator;
@@ -26,6 +27,7 @@ import static de.bdr.pidp.issuer.authorization.config.MdcKeys.MDC_CLIENT_ID;
 @RequiredArgsConstructor
 @Service
 public class ParService {
+    public static final Requests CURRENT_REQUEST = Requests.PUSHED_AUTHORIZATION_REQUEST;
 
     private final PKCEValidator pkceValidator;
     private final ClientIdValidator clientIdValidator;
@@ -35,6 +37,7 @@ public class ParService {
     private final ClientAttestationValidator clientAttestationValidator;
     private final ParHandler parHandler;
     private final ParDataPortOut parDataPortOut;
+    private final AdmissionControlValidator admissionControlValidator;
 
     public ParResult processPushedAuthRequest(ParRequest parRequest) {
         MDC.put(MDC_CLIENT_ID, parRequest.getClientId());
@@ -47,8 +50,9 @@ public class ParService {
         if (state != null) {
             stateValidator.validateState(state);
         }
-        var attestationValues = clientAttestationValidator.validateClientAttestation(
-            parRequest.getAttestation(), parRequest.getAttestationPoP(), parRequest.getClientId());
+        clientAttestationValidator.validateClientAttestation(parRequest.getAttestation(), parRequest.getAttestationPoP(), parRequest.getClientId());
+
+        admissionControlValidator.validateAdmission();
 
         ParAuthSession parAuthSession = parDataPortOut.init();
 
@@ -58,14 +62,13 @@ public class ParService {
             parRequest.getClientId(),
             parRequest.getRedirectUri(),
             parRequest.getScope(),
-            attestationValues.statusListRef(),
             parRequest.getState());
 
         ParResult parResult;
         try {
-            RequestOrderValidator.validateRequest(parAuthSession, Requests.PUSHED_AUTHORIZATION_REQUEST);
+            RequestOrderValidator.validateRequest(parAuthSession, CURRENT_REQUEST);
             parResult = parHandler.processPushedAuthRequest(parRequest, parAuthSession);
-            parAuthSession.setNextExpectedRequest(Requests.AUTHORIZATION_REQUEST);
+            parAuthSession.setNextExpectedRequest(CURRENT_REQUEST.getNext());
         } finally {
             parDataPortOut.save(parAuthSession);
         }

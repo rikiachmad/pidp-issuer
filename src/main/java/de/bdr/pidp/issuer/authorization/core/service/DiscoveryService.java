@@ -9,26 +9,33 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.oauth2.sdk.id.Issuer;
 import de.bdr.pidp.issuer.authorization.config.ReadOnlyAuthMetadata;
 import de.bdr.pidp.issuer.authorization.core.AuthorizationConfiguration;
+import de.bdr.pidp.issuer.authorization.core.domain.AccessTokenKeyRefreshEvent;
 import de.bdr.pidp.issuer.authorization.in.DiscoveryPortIn;
 import de.bdr.pidp.issuer.authorization.port.out.AccessTokenSigningPortOut;
 import de.bdr.pidp.issuer.base.crypto.KeyID;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
-import org.springframework.stereotype.Component;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
+@Slf4j
 @NullMarked
-@Component
+@Service
 public class DiscoveryService implements DiscoveryPortIn {
 
     private final ReadOnlyAuthMetadata metadata;
-    private final AccessTokenSigningPortOut signatureProvider;
-    private final KeyID signingAlias;
+    private final AccessTokenSigningPortOut accessTokenSignatureProvider;
+    private final AtomicReference<JWKSet> accessTokenPublicKeySet;
 
-    public DiscoveryService(ReadOnlyAuthMetadata metadata, AccessTokenSigningPortOut signatureProvider, AuthorizationConfiguration config) {
+    public DiscoveryService(ReadOnlyAuthMetadata metadata, AccessTokenSigningPortOut accessTokenSignatureProvider, AuthorizationConfiguration config) {
         this.metadata = metadata;
-        this.signatureProvider = signatureProvider;
-        this.signingAlias = new KeyID(config.getAtSigAlias());
+        this.accessTokenSignatureProvider = accessTokenSignatureProvider;
+        var atSigningAlias = new KeyID(config.getAtSigAlias());
+        var atPubKeySet = new JWKSet(accessTokenSignatureProvider.getPublicKeys(atSigningAlias));
+        this.accessTokenPublicKeySet = new AtomicReference<>(atPubKeySet);
     }
 
     @Override
@@ -42,7 +49,14 @@ public class DiscoveryService implements DiscoveryPortIn {
     }
 
     @Override
-    public JWKSet provideJWKSet() {
-        return new JWKSet(signatureProvider.getPublicKeys(signingAlias));
+    public JWKSet provideAccessTokenPublicKeys() {
+        return accessTokenPublicKeySet.get();
+    }
+
+    @EventListener
+    void refreshAccessTokenVerificationKeys(AccessTokenKeyRefreshEvent event) {
+        log.debug("Refreshing access token public key set (alias: {})", event.signingAlias().value());
+        var pub = accessTokenSignatureProvider.getPublicKeys(event.signingAlias());
+        accessTokenPublicKeySet.set(new JWKSet(pub));
     }
 }

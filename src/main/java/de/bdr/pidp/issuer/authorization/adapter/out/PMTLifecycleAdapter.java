@@ -7,9 +7,9 @@ package de.bdr.pidp.issuer.authorization.adapter.out;
 import de.bdr.pidp.issuer.authorization.port.out.RefreshTokenLifecyclePortOut;
 import de.bdr.pidp.issuer.base.PidServerException;
 import de.bdr.pidp.issuer.base.PidpServiceUnavailableException;
-import de.bdr.pidp.issuer.base.RevocationServiceConfiguration;
-import de.bdr.pidp.issuer.base.jwt.StatusListRef;
+import de.bdr.pidp.issuer.base.jwt.ClientStatusRef;
 import de.bdr.pidp.issuer.base.logging.LogType;
+import de.bdr.pidp.issuer.config.RevocationServiceConfiguration;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -36,15 +36,27 @@ class PMTLifecycleAdapter implements RefreshTokenLifecyclePortOut {
     }
 
     @Override
-    public void registerToken(String jti, String pseudonym, Instant expiration, @Nullable StatusListRef statusListRef) {
+    public void registerToken(String jti, String pseudonym, String clientID, Instant expiration, @Nullable ClientStatusRef clientStatusRef) {
         try {
-            var statusRef = statusListRef == null ? null : new PMTStatusListRef(statusListRef.uri(), statusListRef.index());
-            var ref = new PIDMasterTokenRef(jti, expiration, pseudonym, statusRef);
+            var statusRef = clientStatusRef == null ? null : new PMTStatusListRef(clientStatusRef.uri(), clientStatusRef.index(), clientStatusRef.exp());
+            var ref = new PIDMasterTokenRef(jti, expiration, pseudonym, clientID, statusRef);
             client.registerToken(apiKey, ref);
         } catch (HttpClientErrorException e) {
             throw new PidServerException("Revocation lifecycle request rejected", e);
         } catch (RestClientException e) {
             throw new PidpServiceUnavailableException("Revocation lifecycle request failed due to an unexpected error", e);
+        }
+    }
+
+    @Override
+    public void updateTokenStatusRef(String jti, ClientStatusRef clientStatusRef) {
+        try {
+            var statusRef = new PMTStatusListRef(clientStatusRef.uri(), clientStatusRef.index(), clientStatusRef.exp());
+            client.updateTokenStatusRef(apiKey, jti, statusRef);
+        } catch (HttpClientErrorException e) {
+            throw new PidServerException("Revocation lifecycle update request rejected", e);
+        } catch (RestClientException e) {
+            throw new PidpServiceUnavailableException("Revocation lifecycle update request failed due to an unexpected error", e);
         }
     }
 

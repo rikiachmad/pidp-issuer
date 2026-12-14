@@ -16,5 +16,5 @@ public interface DiscoveryPortIn {
 
     Issuer provideIssuer();
     List<JWSAlgorithm> provideDPoPSigningAlgorithms();
-    JWKSet provideJWKSet();
+    JWKSet provideAccessTokenPublicKeys();
 }

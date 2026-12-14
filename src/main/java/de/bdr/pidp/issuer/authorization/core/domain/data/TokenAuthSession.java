@@ -6,7 +6,6 @@ package de.bdr.pidp.issuer.authorization.core.domain.data;
 
 import de.bdr.pidp.issuer.authorization.core.domain.Requests;
 import de.bdr.pidp.issuer.authorization.core.domain.SeedCredential;
-import de.bdr.pidp.issuer.base.jwt.StatusListRef;
 
 import java.time.Instant;
 
@@ -18,7 +17,6 @@ public sealed interface TokenAuthSession extends AuthSessionView, AuthSessionDPo
     String getCodeChallengeMethod();
     String getRedirectUri();
     String getIssuerState();
-    StatusListRef getClientAttestationStatusListRef();
     void addGeneratedTokenProperties(SeedCredential seedCredential, String accessTokenID);
     void setNextExpectedRequest(Requests nextExpectedRequest);
 }

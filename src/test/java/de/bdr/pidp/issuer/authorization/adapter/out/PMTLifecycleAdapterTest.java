@@ -6,7 +6,8 @@ package de.bdr.pidp.issuer.authorization.adapter.out;
 
 import de.bdr.pidp.issuer.base.PidServerException;
 import de.bdr.pidp.issuer.base.PidpServiceUnavailableException;
-import de.bdr.pidp.issuer.base.RevocationServiceConfiguration;
+import de.bdr.pidp.issuer.config.RevocationServiceConfiguration;
+import de.bdr.pidp.issuer.testdata.ClientIds;
 import de.bdr.pidp.issuer.testdata.TestUtils;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -64,8 +65,9 @@ class PMTLifecycleAdapterTest {
             // Given
             var tokenID = UUID.randomUUID().toString();
             var pseudonym = "pseudonym";
+            var clientID = ClientIds.validClientIdForSelfSigned().toString();
             var exp = Instant.parse("2050-05-07T10:00:00Z");
-            var statusRef = TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF;
+            var statusRef = TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF;
 
             mockServer.expect(requestTo(getExpectedRequestUri()))
                 .andExpect(method(HttpMethod.POST))
@@ -78,7 +80,7 @@ class PMTLifecycleAdapterTest {
                 .andRespond(_ -> new MockClientHttpResponse(new byte[0], 201));
 
             // When
-            adapter.registerToken(tokenID, pseudonym, exp, statusRef);
+            adapter.registerToken(tokenID, pseudonym, clientID, exp, statusRef);
 
             // Then
             mockServer.verify();
@@ -89,6 +91,7 @@ class PMTLifecycleAdapterTest {
             // Given
             var tokenID = UUID.randomUUID().toString();
             var pseudonym = "pseudonym";
+            var clientID = ClientIds.validClientIdForSelfSigned().toString();
             var exp = Instant.parse("2050-05-07T10:00:00Z");
 
             mockServer.expect(requestTo(getExpectedRequestUri()))
@@ -101,7 +104,7 @@ class PMTLifecycleAdapterTest {
                 .andRespond(_ -> new MockClientHttpResponse(new byte[0], 201));
 
             // When
-            adapter.registerToken(tokenID, pseudonym, exp, null);
+            adapter.registerToken(tokenID, pseudonym, clientID, exp, null);
 
             // Then
             mockServer.verify();
@@ -112,13 +115,14 @@ class PMTLifecycleAdapterTest {
             // Given
             var tokenID = UUID.randomUUID().toString();
             var pseudonym = "pseudonym";
+            var clientID = ClientIds.validClientIdForSelfSigned().toString();
             var exp = Instant.parse("2050-05-07T10:00:00Z");
-            var statusRef = TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF;
+            var statusRef = TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF;
             mockServer.expect(requestTo(getExpectedRequestUri()))
                 .andRespond(withBadRequest());
 
             // When, Then
-            assertThatThrownBy(() -> adapter.registerToken(tokenID, pseudonym, exp, statusRef))
+            assertThatThrownBy(() -> adapter.registerToken(tokenID, pseudonym, clientID, exp, statusRef))
                 .isInstanceOf(PidServerException.class)
                 .hasMessage("Revocation lifecycle request rejected")
                 .hasCauseInstanceOf(RestClientException.class);
@@ -129,13 +133,14 @@ class PMTLifecycleAdapterTest {
             // Given
             var tokenID = UUID.randomUUID().toString();
             var pseudonym = "pseudonym";
+            var clientID = ClientIds.validClientIdForSelfSigned().toString();
             var exp = Instant.parse("2050-05-07T10:00:00Z");
-            var statusRef = TestUtils.CLIENT_ATTESTATION_STATUS_LIST_REF;
+            var statusRef = TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF;
             mockServer.expect(requestTo(getExpectedRequestUri()))
                 .andRespond(withGatewayTimeout());
 
             // When, Then
-            assertThatThrownBy(() -> adapter.registerToken(tokenID, pseudonym, exp, statusRef))
+            assertThatThrownBy(() -> adapter.registerToken(tokenID, pseudonym, clientID, exp, statusRef))
                 .isInstanceOf(PidpServiceUnavailableException.class)
                 .hasMessage("Revocation lifecycle request failed due to an unexpected error")
                 .hasCauseInstanceOf(RestClientException.class);
@@ -226,6 +231,70 @@ class PMTLifecycleAdapterTest {
 
         private String getExpectedRequestUri(String tokenID) {
             return "%s/pid-master-token/%s/lifecycle/status".formatted(
+                configuration.getBaseUrl(), tokenID
+            );
+        }
+    }
+
+    @Nested
+    class UpdateTokenStatusRef {
+
+        @Test
+        void shouldUpdateTokenStatusRef() {
+            // Given
+            var tokenID = UUID.randomUUID().toString();
+            var statusRef = TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF;
+
+            mockServer.expect(requestTo(getExpectedRequestUri(tokenID)))
+                .andExpect(method(HttpMethod.PATCH))
+                .andExpect(header("x-api-key", configuration.getApiKey()))
+                .andExpect(jsonPath("uri").value(statusRef.uri().toString()))
+                .andExpect(jsonPath("index").value(statusRef.index()))
+                .andExpect(jsonPath("expiration").value(formatter.format(statusRef.exp())))
+                .andRespond(withSuccess(
+                    jsonMapper.writeValueAsString(statusRef),
+                    MediaType.APPLICATION_JSON
+                ));
+
+            // When
+            adapter.updateTokenStatusRef(tokenID, statusRef);
+
+            // Then
+            mockServer.verify();
+        }
+
+        @Test
+        void shouldThrowExceptionOnBadRequest() {
+            // Given
+            var tokenID = UUID.randomUUID().toString();
+            var statusRef = TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF;
+            mockServer.expect(requestTo(getExpectedRequestUri(tokenID)))
+                .andRespond(withBadRequest());
+
+            // When, Then
+            assertThatThrownBy(() -> adapter.updateTokenStatusRef(tokenID, statusRef))
+                .isInstanceOf(PidServerException.class)
+                .hasMessage("Revocation lifecycle update request rejected")
+                .hasCauseInstanceOf(RestClientException.class);
+        }
+
+        @Test
+        void shouldThrowExceptionOnRestClientException() {
+            // Given
+            var tokenID = UUID.randomUUID().toString();
+            var statusRef = TestUtils.CLIENT_ATTESTATION_CLIENT_STATUS_REF;
+            mockServer.expect(requestTo(getExpectedRequestUri(tokenID)))
+                .andRespond(withGatewayTimeout());
+
+            // When, Then
+            assertThatThrownBy(() -> adapter.updateTokenStatusRef(tokenID, statusRef))
+                .isInstanceOf(PidpServiceUnavailableException.class)
+                .hasMessage("Revocation lifecycle update request failed due to an unexpected error")
+                .hasCauseInstanceOf(RestClientException.class);
+        }
+
+        private String getExpectedRequestUri(String tokenID) {
+            return "%s/pid-master-token/%s/lifecycle/status-list-ref".formatted(
                 configuration.getBaseUrl(), tokenID
             );
         }

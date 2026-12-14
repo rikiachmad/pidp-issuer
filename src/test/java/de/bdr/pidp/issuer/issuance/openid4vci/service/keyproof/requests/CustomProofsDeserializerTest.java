@@ -6,7 +6,6 @@ package de.bdr.pidp.issuer.issuance.openid4vci.service.keyproof.requests;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -17,12 +16,15 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 class CustomProofsDeserializerTest {
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     @ParameterizedTest
-    @ValueSource(strings = {"jwt", "attestation"})
+    @ValueSource(strings = {"attestation"})
     void testDeserialize(String proofType) {
         String json = """
                 {
@@ -36,14 +38,14 @@ class CustomProofsDeserializerTest {
                 ]}
                 }""".formatted(proofType);
         TestCredentialRequestBody body = jsonMapper.readValue(json, TestCredentialRequestBody.class);
-        Assertions.assertNotNull(body);
-        Assertions.assertEquals(2, body.proofs.size());
-        Assertions.assertEquals("pid-sd-jwt-authenticated-channel", body.credentialConfigurationId);
-        Assertions.assertFalse(body.verifierPub.isEmpty());
+        assertThat(body).isNotNull();
+        assertThat(body.proofs).hasSize(2);
+        assertThat(body.credentialConfigurationId).isEqualTo("pid-sd-jwt-authenticated-channel");
+        assertThat(body.verifierPub).isNotEmpty();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"jwt", "attestation"})
+    @ValueSource(strings = {"attestation"})
     void testInvalidJwt(String proofType) {
         String json = """
                 {
@@ -56,10 +58,10 @@ class CustomProofsDeserializerTest {
                 "invalid1.invalid2.invalid3"
                 ]}
                 }""".formatted(proofType);
-        var jsonMappingException = Assertions.assertThrows(DatabindException.class, () -> jsonMapper.readValue(json, TestCredentialRequestBody.class));
-        var msg = jsonMappingException.getOriginalMessage();
-
-        Assertions.assertEquals("Failed to parse jwt", msg);
+        assertThatThrownBy(() -> jsonMapper.readValue(json, TestCredentialRequestBody.class))
+                .isInstanceOf(DatabindException.class)
+                .extracting(e -> ((DatabindException) e).getOriginalMessage())
+                .isEqualTo("Binding key proof could not be parsed");
     }
 
     @Test
@@ -71,10 +73,10 @@ class CustomProofsDeserializerTest {
                 "verifier_pub":{"kty":"EC","use":"sig","crv":"P-256","kid":"7YhOl4bgb7ezTJXuguqBB1","x":"CcGtPmeFrcIViEgC4R_9lZDq4jAoMRe8epkz8RexwdU","y":"VnvCMhzxvteHz5lMmj_yrwoXz9Cm5gi79fEFLlL0QPI","alg":"ES256"},
                 "proofs":{}
                 }""";
-        var jsonMappingException = Assertions.assertThrows(DatabindException.class, () -> jsonMapper.readValue(json, TestCredentialRequestBody.class));
-        var msg = jsonMappingException.getOriginalMessage();
-
-        Assertions.assertEquals("proof_type is empty or invalid", msg);
+        assertThatThrownBy(() -> jsonMapper.readValue(json, TestCredentialRequestBody.class))
+                .isInstanceOf(DatabindException.class)
+                .extracting(e -> ((DatabindException) e).getOriginalMessage())
+                .isEqualTo("proof_type is empty or invalid");
     }
 
     @Test
@@ -88,10 +90,10 @@ class CustomProofsDeserializerTest {
                 "attestation":"invalid"
                 }
                 }""";
-        var jsonMappingException = Assertions.assertThrows(DatabindException.class, () -> jsonMapper.readValue(json, TestCredentialRequestBody.class));
-        var msg = jsonMappingException.getOriginalMessage();
-
-        Assertions.assertEquals("proof_type value needs to be an array", msg);
+        assertThatThrownBy(() -> jsonMapper.readValue(json, TestCredentialRequestBody.class))
+                .isInstanceOf(DatabindException.class)
+                .extracting(e -> ((DatabindException) e).getOriginalMessage())
+                .isEqualTo("proof_type value needs to be an array");
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

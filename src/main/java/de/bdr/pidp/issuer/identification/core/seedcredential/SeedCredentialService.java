@@ -14,6 +14,7 @@ import org.jspecify.annotations.NullMarked;
 import org.springframework.stereotype.Service;
 
 import java.text.ParseException;
+import java.time.Duration;
 
 @NullMarked
 @Service
@@ -21,14 +22,16 @@ public class SeedCredentialService {
 
     private final SeedCredentialKeyOperator seedCredentialKeyOperator;
     private final EidDataMapper mapper;
+    private final Duration seedCredentialLifetime;
 
     public SeedCredentialService(IdentificationConfiguration identificationConfiguration, SeedCredentialKeyOperator seedCredentialKeyOperator) {
         this.seedCredentialKeyOperator = seedCredentialKeyOperator;
         this.mapper = new EidDataMapper(identificationConfiguration.getCredentialIssuerIdentifier());
+        this.seedCredentialLifetime = identificationConfiguration.getSeedCredentialLifetime();
     }
 
     public SeedCredentialData createSeedCredential(IdentityData identityData) {
-        var claims = mapper.map(identityData);
+        var claims = mapper.map(identityData, seedCredentialLifetime);
 
         SignedJWT signedSeedCredential = seedCredentialKeyOperator.signSeedCredential(claims);
         JWEObject encryptedSeedCredential = seedCredentialKeyOperator.encrypt(signedSeedCredential);

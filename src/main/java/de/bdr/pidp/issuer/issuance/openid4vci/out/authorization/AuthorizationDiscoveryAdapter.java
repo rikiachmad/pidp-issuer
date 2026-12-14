@@ -31,7 +31,7 @@ public class AuthorizationDiscoveryAdapter {
         return discovery.provideDPoPSigningAlgorithms();
     }
 
-    public JWKSet getJWKSet() {
-        return discovery.provideJWKSet();
+    public JWKSet getAccessTokenPublicKeys() {
+        return discovery.provideAccessTokenPublicKeys();
     }
 }
